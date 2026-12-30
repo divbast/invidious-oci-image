@@ -13,8 +13,9 @@ ARG CRYSTAL_AARCH64=1.22.3@02910ae35115126646d69f8cdfc74032593435979d686bd3cdc90
 # The runtime: DHI's static image with glibc, on Debian 13, with no shell
 # and no package manager, its nonroot user 65532, and nothing else but
 # glibc, libgcc, CA certificates and time zones, each listed in
-# /var/lib/dpkg/status.d. CI verifies every image's signature by Docker
-# before anything is built.
+# /var/lib/dpkg/status.d. Every stage is made from a DHI image but resvg's,
+# which is divbast's own. Before anything is built, CI verifies Docker's
+# signature on each DHI image, and GitHub's attestation of resvg's.
 FROM dhi.io/static:20250419-glibc-debian13@sha256:d0c4f2aa83bcc606bbad05545c3733ae4f78ce3fada63222df6ccecf08c4fb55 AS runtime
 
 # The tools the build stages below use, from DHI's own repository alone:
@@ -89,12 +90,20 @@ RUN git init -q .; \
 # first: the captcha is drawn by resvg, started directly, where upstream
 # starts another program through a shell. git apply takes the patch whole,
 # or fails the build when upstream has changed the lines.
+#
+# One thing is added to upstream's link flags: relro and now have the loader
+# find every function when Invidious starts, and then make the table of
+# their addresses read-only, so a memory fault cannot be used to put another
+# address there. gcc turns on only part of that by itself.
+#
+# The Crystal libraries are linked in, so the licence texts of each ship too,
+# from its own source. The build fails on a library that has none.
 FROM source AS build
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 COPY build/captcha.patch /tmp/
 RUN git apply --verbose /tmp/captcha.patch; \
-    crystal build ./src/invidious.cr --release --warnings all --link-flags "-lxml2 -llzma"
-RUN day=$(git log -1 --format=%cs); \
+    crystal build ./src/invidious.cr --release --warnings all --link-flags "-lxml2 -llzma -Wl,-z,relro,-z,now"
+RUN --network=none day=$(git log -1 --format=%cs); \
     commit=$(git rev-list HEAD --max-count=1 --abbrev-commit); \
     version="${day//-/.}-${commit}"; \
     if ! strings invidious | grep -cxF "${version}"; then \
@@ -107,7 +116,16 @@ RUN day=$(git log -1 --format=%cs); \
     ln -s /config/config.yml /out/app/invidious/config/config.yml; \
     echo "${version}" >/out/app/VERSION; \
     chown -R -h 0:0 /out/app; \
-    chmod -R u=rwX,go=rX /out/app
+    chmod -R u=rwX,go=rX /out/app; \
+    for lib in lib/*/; do \
+        doc="/out/usr/local/share/doc/invidious/$(basename "${lib}")"; \
+        find "${lib}" -maxdepth 1 -type f -iregex '.*/\(licen[cs]e\|copying\|notice\)[^/]*' \
+            -exec install -D -m 0644 -t "${doc}" {} +; \
+        if [[ ! -d "${doc}" ]]; then \
+            echo "ERROR: ${lib} holds no licence text to ship" >&2; \
+            exit 1; \
+        fi; \
+    done
 
 # The libraries Invidious loads, and Open Sans: apt.toml's closure stage,
 # downloaded by apt-locked at exactly the builds and sha256s apt.lock.json
@@ -157,7 +175,7 @@ COPY --from=build /out/ /out/
 COPY --from=resvg /resvg /out/usr/local/bin/resvg
 COPY --from=resvg /doc/resvg /out/usr/local/share/doc/resvg
 COPY build/prune.sh /usr/local/bin/prune
-RUN find /out ! -type d -printf '%P\n' >/tmp/added; \
+RUN --network=none find /out ! -type d -printf '%P\n' >/tmp/added; \
     while read -r f; do \
         if [[ -e "/check/${f}" || -L "/check/${f}" ]]; then \
             echo "ERROR: the packages would replace the runtime's own /${f}" >&2; \
@@ -190,7 +208,7 @@ RUN find /out ! -type d -printf '%P\n' >/tmp/added; \
 FROM prune AS libcheck
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 COPY --from=runtime / /check/
-RUN cp -a /out/. /check/; \
+RUN --network=none cp -a /out/. /check/; \
     cp /usr/bin/env /check/tmp/env; \
     interp=$(readelf -lW /check/app/invidious/invidious | sed -n 's/.*Requesting program interpreter: \(.*\)\]$/\1/p'); \
     printf '\177ELF' >/tmp/elf; \
@@ -226,7 +244,7 @@ RUN cp -a /out/. /check/; \
     rm /check/tmp/env /tmp/added /tmp/elf /tmp/list /tmp/missing /tmp/setid; \
     install -d -m 0700 /volumes/config
 COPY --from=build /invidious/src/invidious/user/captcha.cr /tmp/
-RUN python3 -I - <<'EOF'
+RUN --network=none python3 -I - <<'EOF'
 import json, re, subprocess, sys
 
 source = open("/tmp/captcha.cr").read()
@@ -260,7 +278,7 @@ SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /src
 COPY go.mod ./
 COPY cmd/divbast-invidious/ cmd/divbast-invidious/
-RUN CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
+RUN --network=none CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
     go build -trimpath -ldflags="-s -w" -o /out/divbast-invidious ./cmd/divbast-invidious
 
 FROM runtime
@@ -284,8 +302,9 @@ COPY --from=libcheck --chown=65532:65532 /volumes/ /
 # Terms of a package's packaging, tests and build scripts are not among
 # them. libsqlite3-0, whose file says public domain, has no id here. Which
 # file of a package carries which licence is in
-# /usr/share/doc/<package>/copyright, and of a crate in
-# /usr/local/share/doc/resvg.
+# /usr/share/doc/<package>/copyright. The licence texts of the crates are in
+# /usr/local/share/doc/resvg, and those of the Crystal libraries in
+# /usr/local/share/doc/invidious.
 LABEL org.opencontainers.image.source="https://github.com/divbast/invidious-oci-image" \
     org.opencontainers.image.url="https://github.com/divbast/invidious-oci-image" \
     org.opencontainers.image.title="invidious" \

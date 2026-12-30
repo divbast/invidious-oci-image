@@ -25,10 +25,12 @@ start anything yet: it only prints the version.
 
 The image is Docker Hardened Images' (DHI's) `static` image with glibc, on
 Debian 13, with DHI's own packages of the libraries Invidious loads. Every
-stage of the build is a DHI image, pinned by digest, and CI builds nothing
-until it has checked Docker's signature on each. `apt.lock.json` names every
-package at its exact build, with its sha256. `/var/lib/dpkg/status.d` lists
-each one, so a scanner sees it.
+stage of the build is made from a DHI image but one, which holds
+[resvg](https://github.com/linebender/resvg) and is divbast's own. CI builds
+nothing until it has checked Docker's signature on each DHI image, and
+GitHub's attestation of the other. `apt.lock.json` names every package at its
+exact build, with its sha256. `/var/lib/dpkg/status.d` lists each one, so a
+scanner sees it.
 
 Invidious is built from the newest commit of its master branch, as upstream's
 own images are, with upstream's build command and the official release of
@@ -39,9 +41,8 @@ The version is Invidious' own: the date and the short id of the commit.
 
 One patch goes on Invidious, `build/captcha.patch`. Upstream draws the
 picture of a clock that a new account's captcha shows by starting a program
-through a shell, which this image does not have. The patch has
-[resvg](https://github.com/linebender/resvg) draw it instead, in the same
-font, Open Sans. resvg comes from
+through a shell, which this image does not have. The patch has resvg draw it
+instead, in the same font, Open Sans. resvg comes from
 [divbast/native-tools](https://github.com/divbast/native-tools), which builds
 it from source.
 

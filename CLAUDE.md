@@ -69,8 +69,11 @@ A change that breaks any of these is a breaking change.
 
 ## How the image is built
 
-Every stage is a Docker Hardened Image (DHI), by tag and digest, and CI
-checks Docker's signature on each before anything is built:
+Every stage is made from a Docker Hardened Image (DHI), by tag and digest,
+but one: resvg's, which is divbast's own carrier image. Before anything is
+built, CI checks Docker's signature on each DHI image, and GitHub's
+attestation of the carrier. A step that needs no network has none:
+`RUN --network=none`. The stages:
 
 - **`runtime`**, DHI's `static` image with glibc: glibc, libgcc, CA
   certificates, time zones and the nonroot user
@@ -86,9 +89,12 @@ checks Docker's signature on each before anything is built:
   footer. `shards` then fetches the Crystal libraries by the version tags in
   upstream's `shard.lock`, which has no checksums
 - **`build`** applies `build/captcha.patch`, then runs upstream's own build
-  command, less `--static`. The compiler runs upstream's scripts, which fetch
-  the video players from the npm registry and check them. `config/config.yml`
-  is a link to `/config/config.yml`, since Invidious writes to that one path
+  command, less `--static`, and with full RELRO, which upstream does not ask
+  the linker for. The compiler runs upstream's scripts, which fetch the video
+  players from the npm registry and check them. `config/config.yml` is a link
+  to `/config/config.yml`, since Invidious writes to that one path. The
+  licence texts of the Crystal libraries go to
+  `/usr/local/share/doc/invidious`
 - **`closure`** downloads `apt.toml`'s `closure` stage with ci's
   `apt-locked`, at the builds and sha256s `apt.lock.json` locks, and
   unpacks each `.deb` with its `status.d` entry and md5sums. The runtime
@@ -180,10 +186,14 @@ Invidious is reported to upstream, and fixed there.
   players does. Files that cannot hold a comment, or that a tool rewrites
   whole, carry theirs in `.license` sidecars
 - **Go is modern and idiomatic, and linted strictly**, under ci's
-  `go/golangci.yml`. A check that runs inside a Containerfile build stage
-  is bash, under ShellCheck, shfmt and `set -euo pipefail`, with a Go test
-  that runs it against fixtures and sees each way it can fail fail. It
-  never matches with `grep -q` or `head` at the end of a pipe: under
+  `go/golangci.yml`
+- **The build's own checks.** `build/prune.sh` is bash, under ShellCheck and
+  shfmt, with a Go test that runs it against fixtures. The checks written in
+  the Containerfile have no test: `libcheck`'s and the version's are bash,
+  which hadolint reads, and the captcha's is Python, which no linter reads.
+  So after a change to one, break a copy of the Containerfile and see the
+  build fail. Bash in either place runs under `set -euo pipefail`, and never
+  matches with `grep -q` or `head` at the end of a pipe: under
   `pipefail`, the writer they stop reading from fails the pipeline
 - `build/prune.sh` and its test are the PostgreSQL image's, unchanged, and
   the chromium image's but for a few lines. A fix to one goes to all
