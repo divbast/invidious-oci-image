@@ -97,7 +97,9 @@ RUN git init -q .; \
 # address there. gcc turns on only part of that by itself.
 #
 # The Crystal libraries are linked in, so the licence texts of each ship too,
-# from its own source. The build fails on a library that has none.
+# from its own source, under any of the names such a text goes by, in a
+# folder or not. The build fails on a library that has none; a NOTICE ships
+# too, but is not one.
 FROM source AS build
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 COPY build/captcha.patch /tmp/
@@ -117,11 +119,14 @@ RUN --network=none day=$(git log -1 --format=%cs); \
     echo "${version}" >/out/app/VERSION; \
     chown -R -h 0:0 /out/app; \
     chmod -R u=rwX,go=rX /out/app; \
+    shopt -s nullglob nocaseglob; \
     for lib in lib/*/; do \
         doc="/out/usr/local/share/doc/invidious/$(basename "${lib}")"; \
-        find "${lib}" -maxdepth 1 -type f -iregex '.*/\(licen[cs]e\|copying\|notice\)[^/]*' \
-            -exec install -D -m 0644 -t "${doc}" {} +; \
-        if [[ ! -d "${doc}" ]]; then \
+        install -d "${doc}"; \
+        for text in "${lib}"*licen[cs]e* "${lib}"*copying* "${lib}"*copyright* "${lib}"notice*; do \
+            cp -RL --no-preserve=mode "${text}" "${doc}/"; \
+        done; \
+        if [[ -z "$(find "${doc}" -type f -size +0 ! -iname 'notice*')" ]]; then \
             echo "ERROR: ${lib} holds no licence text to ship" >&2; \
             exit 1; \
         fi; \

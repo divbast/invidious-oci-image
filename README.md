@@ -32,11 +32,14 @@ GitHub's attestation of the other. `apt.lock.json` names every package at its
 exact build, with its sha256. `/var/lib/dpkg/status.d` lists each one, so a
 scanner sees it.
 
-Invidious is built from the newest commit of its master branch, as upstream's
-own images are, with upstream's build command and the official release of
+Invidious is built from a commit of its master branch, as upstream's own
+images are, with upstream's build command and the official release of
 [Crystal](https://crystal-lang.org), whose archive is held to its sha256.
-Upstream links every library into the program. This image loads DHI's
-packages instead, which DHI patches and a scanner sees.
+Two things in that command differ from upstream's. Upstream links every
+library into the program, and this image loads DHI's packages instead, which
+DHI patches and a scanner sees. And two link flags are added,
+`-Wl,-z,relro,-z,now`, which make the table of the libraries' functions
+read-only once Invidious has started.
 The version is Invidious' own: the date and the short id of the commit.
 
 One patch goes on Invidious, `build/captcha.patch`. Upstream draws the
