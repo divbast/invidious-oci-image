@@ -61,7 +61,13 @@ ci-checkout:
 # Every lint gate. Needs a running Docker daemon, for docker build --check,
 # logged in to dhi.io for the Containerfile's images
 lint:
-    {{ just_executable() }} ci-fresh actions-check workflow-audit actionlint shell-lint go-lint go-test reuse-lint app-lint
+    {{ just_executable() }} ci-fresh actions-check workflow-audit actionlint shell-lint go-lint go-test reuse-lint app-lint python-lint
+
+# The build's own Python, in build/: formatted as ruff format leaves it,
+# under every ruff rule but the few ruff.toml lifts, and type-checked by ty,
+# with no cache written to the checkout. Its test runs in the image's build
+python-lint:
+    ruff format --no-cache --check . && ruff check --no-cache . && ty check .
 
 # Every gate. Run before committing
 ci:
