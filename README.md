@@ -3,13 +3,15 @@
 
 # invidious-oci-image
 
-[Invidious](https://invidious.io), a web front end for YouTube, in an image
-that runs at zero Linux capabilities, with no new privileges, on a read-only
-root filesystem as a non-root user, with no shell in it.
+[Invidious](https://invidious.io), a web front end for YouTube, and
+[its companion](https://github.com/iv-org/invidious-companion), which fetches
+the videos, in one image that runs at zero Linux capabilities, with no new
+privileges, on a read-only root filesystem as a non-root user, with no shell
+in it.
 
-**The image is not finished, and is not published.** It holds Invidious, but
-not its companion program, and its command, `divbast-invidious`, does not
-start anything yet: it only prints the version.
+**The image is not finished, and is not published.** It holds both programs,
+but its command, `divbast-invidious`, does not start them yet: it only prints
+the version.
 
 ## Container Features
 
@@ -49,6 +51,19 @@ instead, in the same font, Open Sans. resvg comes from
 [divbast/native-tools](https://github.com/divbast/native-tools), which builds
 it from source.
 
+The companion is upstream's source at a commit of its master branch, with no
+change. Upstream's image compiles it into one program. This image keeps the
+source, and runs it with [Deno](https://deno.com), upstream's own release at
+the version the companion's Dockerfile names, because YouTube refused the
+companion on another build of Deno. Deno's archive is held to the sha256
+published beside it, and each module of the companion to its hash in upstream's
+`deno.lock`.
+
+`/usr/local/share/divbast/sbom.cdx.json` is an SBOM, in CycloneDX's format, of
+what a scanner does not find by itself: both programs, by commit, the
+libraries linked into Invidious, the video players, Deno, and the packages the
+companion loads. CI scans it with the image.
+
 ## The pipeline
 
 Three workflows, each a short caller of divbast/ci's reusable workflow of
@@ -71,7 +86,8 @@ Renovate opens a pull request for each pin that moves. The DHI images, the
 packages in `apt.toml` and the date of DHI's package index move together,
 and `apt.lock.json` is worked out again in that pull request. The others
 are Invidious' commit, Crystal, resvg, divbast/ci, `go.mod`'s `go` line and
-the tools in `mise.toml`.
+the tools in `mise.toml`. The companion's commit is not among them yet. Deno
+has no version of its own here: it moves with that commit.
 
 Each green update joins the merge queue of `main`, which tests it on top of
 `main` and merges it, while the repository variable `INVIDIOUS_AUTOMERGE` is

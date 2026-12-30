@@ -4,10 +4,12 @@
 # invidious-oci-image
 
 [Invidious](https://github.com/iv-org/invidious), a web front end for
-YouTube, in a container image that runs at zero Linux capabilities, with no
-new privileges, on a read-only root filesystem as uid 65532, with no shell.
-The image will be `ghcr.io/divbast/invidious`; nothing is published yet. It
-holds Invidious, but not yet its companion program. Its command,
+YouTube, and its
+[companion](https://github.com/iv-org/invidious-companion), in a container
+image that runs at zero Linux capabilities, with no new privileges, on a
+read-only root filesystem as uid 65532, with no shell. The image will be
+`ghcr.io/divbast/invidious`; nothing is published yet. It holds both
+programs, but nothing starts them yet. Its command,
 `divbast-invidious`, prints the version and does nothing else yet: it has no
 `serve`, which the `ENTRYPOINT` names, and no `health`, so the image has no
 `HEALTHCHECK`. The acceptance suite tests `version` alone, and does not run
@@ -61,7 +63,13 @@ A change that breaks any of these is a breaking change.
 
 - **Nothing may add a shell or a package manager to the final image**
 - **No test reaches YouTube**, and no build step does. The build's network
-  goes to GitHub, the npm registry and DHI alone
+  goes to GitHub, the npm registry, DHI, and the four other hosts the
+  companion's modules come from: jsr.io, cdn.jsdelivr.net, esm.sh and
+  deno.land. The step that loads the companion runs with no network
+- **YouTube must accept this image as often as upstream's.** So the companion
+  runs on the very Deno upstream uses, never on another version or build:
+  on DHI's, one version newer, YouTube was seen to refuse it. And nothing in
+  its source or its modules is changed
 - **The version is Invidious' own**, `<date>-<short commit>`. The build works
   it out as upstream's code does, fails unless the program holds the same
   words, and writes it to `/app/VERSION`, which `divbast-invidious version`
@@ -95,6 +103,24 @@ attestation of the carrier. A step that needs no network has none:
   to `/config/config.yml`, since Invidious writes to that one path. The
   licence texts of the Crystal libraries go to
   `/usr/local/share/doc/invidious`
+- **`companion`** fetches `COMPANION_COMMIT` with git and checks it, as
+  `source` does. The one `FROM denoland/deno:bin-<version>` line of its
+  Dockerfile says which Deno to download from Deno's releases, held to the
+  `.sha256sum` beside it. **There is no Deno version of our own, and there is
+  to be none.** `deno install --frozen` fetches the modules into
+  `/app/companion/.deno`, each held to `deno.lock`. git then says whether a
+  file differs from the commit, and as uid 65532, with no network, every
+  module loads. It writes two files into `/app/companion`: `VERSION`, the
+  date on one line and the short commit on the next, and `SETTINGS`, each
+  variable `config.ts` reads, one a line, which PID 1 is to pass on, and no
+  other. A use of the environment there that is not `Deno.env.get` with a
+  plain name fails the build
+- **`sbom`** runs `build/sbom.py`, after its test, and writes the SBOM that
+  the label `io.github.divbast.scan.sboms` names. The commits of the Crystal
+  libraries are those `shards` fetched. The companion's packages are those
+  `deno info` lists, which are fewer than `deno.lock` names: it keeps
+  packages upstream stopped using. The build fails when a list is empty, and
+  when a module is in the cache and not in the SBOM
 - **`closure`** downloads `apt.toml`'s `closure` stage with ci's
   `apt-locked`, at the builds and sha256s `apt.lock.json` locks, and
   unpacks each `.deb` with its `status.d` entry and md5sums. The runtime
@@ -103,9 +129,9 @@ attestation of the carrier. A step that needs no network has none:
   `divbast-apt-lock` fails on one that is missing from the list, or that is
   met
 - **`prune`** adds resvg from `ghcr.io/divbast/resvg`, a carrier image of
-  divbast/native-tools, and runs `build/prune.sh`, with Invidious and resvg
-  each as a package of one file: it keeps Open Sans and every package that
-  ships a library the two load, and drops the rest. When upstream stops using
+  divbast/native-tools, and runs `build/prune.sh`, with Invidious, Deno and
+  resvg each as a package of one file: it keeps Open Sans and every package
+  that ships a library the three load, and drops the rest. When upstream stops using
   a library, its package falls out by itself, and its root in `apt.toml` can
   go
 - **`libcheck`** puts the tree together, traces every ELF file with the
@@ -151,8 +177,8 @@ Invidious is reported to upstream, and fixed there.
 - `just acceptance`, `just test`: the suite, under `ENGINE`. One test:
   `ENGINE=docker IMAGE=localhost/invidious:dev mise exec -- go -C test test
   -run TestVersion ./acceptance/`
-- `just lint`: every lint gate, in both Go modules. Needs Docker logged in
-  to dhi.io
+- `just lint`: every lint gate, in both Go modules and over `build/`'s
+  Python. Needs Docker logged in to dhi.io
 - `go -C .ci run ./cmd/divbast-apt-lock -C ..`, with `DHI_USERNAME` and
   `DHI_TOKEN` set: `apt.lock.json` again, from `apt.toml`
 - `just archive`, `just scan`: the image as an OCI archive, then
@@ -182,19 +208,25 @@ Invidious is reported to upstream, and fixed there.
   **AGPL-3.0-only**, and a file copied from another divbast repository keeps
   the header it came with. The image's licences label names what the image
   ships beyond its base, by hand: read it again when a package joins or
-  leaves `apt.lock.json`, and when upstream's `shard.lock` or its list of
-  players does. Files that cannot hold a comment, or that a tool rewrites
+  leaves `apt.lock.json`, when upstream's `shard.lock`, its list of players
+  or the companion's packages do, and when Deno moves, whose crates are most
+  of it: `cargo tree -p deno -e normal,no-proc-macro -f '{p} {l}'` in Deno's
+  source lists them. Files that cannot hold a comment, or that a tool rewrites
   whole, carry theirs in `.license` sidecars
 - **Go is modern and idiomatic, and linted strictly**, under ci's
   `go/golangci.yml`
 - **The build's own checks.** `build/prune.sh` is bash, under ShellCheck and
-  shfmt, with a Go test that runs it against fixtures. The checks written in
-  the Containerfile have no test: `libcheck`'s and the version's are bash,
-  which hadolint reads, and the captcha's is Python, which no linter reads.
-  So after a change to one, break a copy of the Containerfile and see the
-  build fail. Bash in either place runs under `set -euo pipefail`, and never
-  matches with `grep -q` or `head` at the end of a pipe: under
-  `pipefail`, the writer they stop reading from fails the pipeline
+  shfmt, with a Go test that runs it against fixtures. `build/sbom.py` is
+  Python, under ruff and ty, and the `sbom` stage runs its test,
+  `build/sbom_test.py`, on the image's Python. The checks written in the
+  Containerfile have no test: `libcheck`'s, the version's, the one that each
+  Crystal library ships a licence text, and the companion's commit, Deno and
+  source are bash, which hadolint reads; the captcha's and `SETTINGS`' are
+  Python, which no linter reads. So after a change to one, break a copy of the
+  Containerfile and see the build fail. Bash in either place runs under
+  `set -euo pipefail`, and never matches with `grep -q` or `head` at the end
+  of a pipe: under `pipefail`, the writer they stop reading from fails the
+  pipeline
 - `build/prune.sh` and its test are the PostgreSQL image's, unchanged, and
   the chromium image's but for a few lines. A fix to one goes to all
 - A test suite that has never failed proves nothing. When adding a check, prove
