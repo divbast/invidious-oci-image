@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
 
-"""Write the image's CycloneDX SBOM, of what no scanner sees by itself.
+"""Write the image's two CycloneDX SBOMs, for the scan to read.
 
-The Containerfile's sbom stage runs this, and prints the SBOM to stdout. It
-names Invidious and its companion, each by commit; the Crystal libraries
-linked into Invidious, by the commits shards fetched; the video players'
-files; Crystal, and the garbage collector its archive links in; Deno, and
-every package whose modules the companion loads; and what resvg's own SBOM
-lists, as it is there.
+The Containerfile's sbom stage runs this. sbom.cdx.json names Invidious, by
+commit; the Crystal libraries linked into it, by the commits shards fetched;
+the video players' files; Crystal, and the garbage collector its archive
+links in; Deno; and what resvg's own SBOM lists, as it is there.
+companion.cdx.json names the companion, by commit, and every package whose
+modules it loads. It is a file of its own because the scan only lists the
+faults in it: this repository does not change what the companion loads.
 
 deno.lock is not read here: it goes on naming packages that upstream has
 stopped using, and an SBOM of those would report faults in code that the
@@ -16,8 +17,9 @@ image does not hold. ``deno info`` gives the modules the companion loads, at
 the versions deno.lock holds them to.
 
 Each component has a package URL, and a CPE where advisories are published
-under one. It fails, with one line, when a list it reads is empty, and when a
-module comes from a place it does not know.
+under one. It fails, with one line, when a list it reads is empty, when the
+companion's cache holds a module that is not listed, and when a module's
+address does not say which package it is of.
 """
 
 import argparse
@@ -41,7 +43,24 @@ GITHUB = re.compile(r"https://cdn\.jsdelivr\.net/gh/(?P<name>[^/]+/[^/@]+)@(?P<v
 NPM = re.compile(
     r"https://(?:cdn\.jsdelivr\.net/npm|esm\.sh(?:/v\d+)?)/(?P<name>(?:@[^/]+/)?[^/@]+)@(?P<version>[^/?&]+)",
 )
-DENO_LAND = re.compile(r"(?P<origin>https://deno\.land/(?:x/)?(?P<name>[^/@]+)@v?(?P<version>[^/]+))/")
+# deno.land, and any host upstream may add: <name>@<version>, in any folder
+OTHER = re.compile(
+    r"(?P<origin>https://[^/]+/(?:[^?]*?/)??(?P<name>(?:@[^/]+/)?[^/@?]+)@v?(?P<version>[^/?&]+))",
+)
+
+# The packages that are on npm too, by their names there: some advisories
+# are published under that name alone, and others under the CPE alone
+ON_NPM = {
+    "@hono/hono": "hono",
+    "@luanrt/googlevideo": "googlevideo",
+    "LuanRT/YouTube.js": "youtubei.js",
+    "zod": "zod",
+}
+
+# What Deno writes at the end of each file of its cache, and the address
+# there of jsr.io's lists of a package's versions and of a version's files
+CACHED = re.compile(r'// denoCacheMetadata=.*"url":"([^"]+)"')
+JSR_LIST = re.compile(r"https://jsr\.io/@[^/]+/[^/]+/(?:[^/]+_)?meta\.json")
 
 
 class SBOMError(Exception):
@@ -64,13 +83,21 @@ def npm(name: str, version: str) -> Component:
     return component(name, version, f"pkg:npm/{quote(name, safe='/')}@{version}")
 
 
-def module(url: str) -> Component:
+def module(url: str) -> list[Component]:
     """Return the package a module of the companion is part of, by its address.
 
     jsr.io and deno.land have no package URL type of their own, so their
     packages are matched by CPE: @hono/hono is hono:hono there, and zod is
-    zod:zod.
+    zod:zod. A package that is on npm too is named a second time, as there.
     """
+    named = address(url)
+    if on_npm := ON_NPM.get(named["name"]):
+        return [named, npm(on_npm, named["version"].removeprefix("v").removesuffix("-deno"))]
+    return [named]
+
+
+def address(url: str) -> Component:
+    """Return the one component a module's address names."""
     if m := JSR.match(url):
         scope, name = m["name"].removeprefix("@").split("/")
         source = quote(f"https://jsr.io/{m['name']}/{m['version']}", safe="")
@@ -80,32 +107,33 @@ def module(url: str) -> Component:
         return component(m["name"], m["version"], f"pkg:github/{m['name'].lower()}@{m['version']}")
     if m := NPM.match(url):
         return npm(m["name"], m["version"])
-    if m := DENO_LAND.match(url):
-        purl = f"pkg:generic/{m['name']}@{m['version']}?download_url={quote(m['origin'], safe='')}"
-        return component(m["name"], m["version"], purl, f"{m['name']}:{m['name']}")
-    msg = f"the companion loads {url}, from a place build/sbom.py does not know: teach module() to name its package"
+    if m := OTHER.match(url):
+        purl = f"pkg:generic/{quote(m['name'], safe='/')}@{m['version']}?download_url={quote(m['origin'], safe='')}"
+        product = m["name"].rpartition("/")[2]
+        return component(m["name"], m["version"], purl, f"{product}:{product}")
+    msg = f"the companion loads {url}, which does not say its package and version: teach address() to name it"
     raise SBOMError(msg)
 
 
 def modules(graphs: list[dict[str, Any]], cache: Path) -> list[Component]:
     """Return the packages in what deno info --json printed of each root.
 
-    Every module in cache must be in one of the graphs. The rest of cache is
-    jsr.io's lists of files, and a file for each redirect.
+    Every file in cache must be in one of the graphs, but for jsr.io's lists,
+    which are JSON that Deno reads to find a package's files.
     """
-    remote, packages, redirects = {}, [], set()
+    remote, packages = {}, []
     for graph in graphs:
         remote |= {m["specifier"]: m["local"] for m in graph["modules"] if m["specifier"].startswith("http")}
         packages += [npm(p["name"], p["version"]) for p in graph["npmPackages"].values()]
-        redirects |= graph["redirects"].keys()
-    files = {str(p) for p in cache.rglob("*") if p.is_file() and "jsr.io" not in p.parts}
-    if len(files - set(remote.values())) > len(redirects):
-        msg = f"{cache} holds modules that deno info does not list, {len(files)} against {len(remote)}"
-        raise SBOMError(msg)
+    for path in sorted({p for p in cache.rglob("*") if p.is_file()} - {Path(local) for local in remote.values()}):
+        urls = CACHED.findall(path.read_text(encoding="utf-8", errors="replace"))
+        if not urls or not JSR_LIST.fullmatch(urls[-1]):
+            msg = f"the companion's cache holds {urls[-1] if urls else path}, which deno info does not list"
+            raise SBOMError(msg)
     if not remote or not packages:
         msg = f"deno info lists {len(remote)} remote modules and {len(packages)} npm packages, and there must be some"
         raise SBOMError(msg)
-    return [module(url) for url in remote] + packages
+    return [named for url in remote for named in module(url)] + packages
 
 
 def shards(lib: Path, cache: Path) -> list[Component]:
@@ -155,25 +183,31 @@ def carried(sbom: dict[str, Any]) -> list[Component]:
     return components
 
 
+def write(path: Path, components: list[Component]) -> None:
+    """Write components to path as an SBOM, each once.
+
+    Many modules are of one package, and some packages come in two ways.
+    """
+    unique = list({c.get("purl") or c["cpe"]: c for c in components}.values())
+    sbom = {"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1, "components": unique}
+    path.write_text(json.dumps(sbom, indent=2) + "\n", encoding="utf-8")
+    sys.stderr.write(f"{path.name} names {len(unique)} components\n")
+
+
 def main() -> int:
-    """Print the SBOM, or say in one line why not."""
+    """Write the SBOMs, or say in one line why not."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     for name in ("invidious", "companion"):
         parser.add_argument(f"--{name}", nargs=2, metavar=("VERSION", "COMMIT"), required=True)
     for name in ("crystal", "libgc", "deno"):
         parser.add_argument(f"--{name}", metavar="VERSION", required=True)
-    for name in ("lib", "shards-cache", "assets", "modules", "resvg"):
+    for name in ("lib", "shards-cache", "assets", "modules", "resvg", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--graph", type=Path, nargs="+", required=True)
     args = parser.parse_args()
     try:
-        components = [
+        blocking = [
             component("invidious", args.invidious[0], f"pkg:github/iv-org/invidious@{args.invidious[1]}"),
-            component(
-                "invidious-companion",
-                args.companion[0],
-                f"pkg:github/iv-org/invidious-companion@{args.companion[1]}",
-            ),
             component("crystal", args.crystal, f"pkg:github/crystal-lang/crystal@{args.crystal}"),
             component(
                 "libgc",
@@ -184,19 +218,19 @@ def main() -> int:
             component("deno", args.deno, f"pkg:cargo/deno@{args.deno}", "deno:deno"),
             *shards(args.lib, args.shards_cache),
             *players(args.assets),
-            *modules([json.loads(path.read_text(encoding="utf-8")) for path in args.graph], args.modules),
             *carried(json.loads(args.resvg.read_text(encoding="utf-8"))),
         ]
+        version, commit = args.companion
+        graphs = [json.loads(path.read_text(encoding="utf-8")) for path in args.graph]
+        advisory = [
+            component("invidious-companion", version, f"pkg:github/iv-org/invidious-companion@{commit}"),
+            *modules(graphs, args.modules),
+        ]
+        write(args.out / "sbom.cdx.json", blocking)
+        write(args.out / "companion.cdx.json", advisory)
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError, SBOMError) as e:
         sys.stderr.write(f"ERROR: sbom.py: {type(e).__name__}: {e}\n")
         return 1
-    # Many modules are of one package, and some packages come in two ways
-    unique = list({c.get("purl") or c["cpe"]: c for c in components}.values())
-    json.dump(
-        {"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1, "components": unique}, sys.stdout, indent=2
-    )
-    sys.stdout.write("\n")
-    sys.stderr.write(f"the SBOM names {len(unique)} components\n")
     return 0
 
 

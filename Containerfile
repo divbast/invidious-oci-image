@@ -307,10 +307,11 @@ RUN apt-locked download closure /tmp/debs; \
 # nothing but the runtime's glibc and libgcc.
 FROM ghcr.io/divbast/resvg:latest@sha256:d2808b5f610dbfcf21ff6ba2578ff8949e21d3afce9def641e80d26eb877d621 AS resvg
 
-# The SBOM of what no scanner sees in the image by itself, which the label
-# below names and ci's scan reads. build/sbom.py says what is in it, and is
-# tested first, by the Python that runs it. The garbage collector's version
-# is what the one in Crystal's archive says of itself.
+# The two SBOMs that the labels below name and ci's scan reads, since a
+# scanner sees little of this by itself: the companion's packages in one, and
+# the rest in the other. build/sbom.py says what is in each, and is tested
+# first, by the Python that runs it. The garbage collector's version is what
+# the one in Crystal's archive says of itself.
 FROM build AS sbom
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG CRYSTAL_X86_64
@@ -323,12 +324,13 @@ RUN --network=none --mount=type=bind,from=companion,source=/app/companion,target
     python3 /sbom/sbom_test.py; \
     echo 'lib LibGC; fun version = GC_get_version : UInt32; end; v = LibGC.version; print v >> 16, ".", v >> 8 & 255, ".", v & 255' >/tmp/gc.cr; \
     libgc=$(crystal run /tmp/gc.cr); \
+    install -d /out/usr/local/share/divbast; \
     python3 -I /sbom/sbom.py \
         --invidious "$(</out/app/VERSION)" "${INVIDIOUS_COMMIT}" \
         --companion "$(paste -sd- /app/companion/VERSION)" "${COMPANION_COMMIT}" \
         --crystal "${CRYSTAL_X86_64%@*}" --libgc "${libgc}" --deno "$(</facts/deno)" \
         --lib lib --shards-cache /root/.cache/shards --assets /out/app/invidious/assets \
-        --graph /facts/graph-*.json --modules /app/companion/.deno/remote --resvg /facts/resvg.cdx.json >/sbom/sbom.cdx.json
+        --graph /facts/graph-*.json --modules /app/companion/.deno/remote --resvg /facts/resvg.cdx.json --out /out/usr/local/share/divbast
 
 # Only the packages the image uses ship. Invidious, Deno and resvg each stand
 # beside them as a package of one file, so prune.sh keeps them and every
@@ -462,7 +464,7 @@ FROM runtime
 # Root-owned, and never written. The packages come from the stage that
 # checked them, with their entries in /var/lib/dpkg/status.d.
 COPY --from=libcheck /out /
-COPY --from=sbom /sbom/sbom.cdx.json /usr/local/share/divbast/sbom.cdx.json
+COPY --from=sbom /out/usr/local/share/divbast/ /usr/local/share/divbast/
 COPY --from=launcher /out/divbast-invidious /usr/local/bin/divbast-invidious
 COPY --from=libcheck --chown=65532:65532 /volumes/ /
 
@@ -487,13 +489,16 @@ COPY --from=libcheck --chown=65532:65532 /volumes/ /
 # beside each, under /app/companion/.deno/npm. Deno's release and the
 # companion's other modules come with none.
 #
-# The SBOM label is what ci's scan reads.
+# The two last labels are what ci's scan reads. A new fault in what the
+# second names is listed and does not block: upstream alone may change the
+# companion's packages.
 LABEL org.opencontainers.image.source="https://github.com/divbast/invidious-oci-image" \
     org.opencontainers.image.url="https://github.com/divbast/invidious-oci-image" \
     org.opencontainers.image.title="invidious" \
     org.opencontainers.image.description="Invidious, a web front end for YouTube, and its companion, with no shell" \
     org.opencontainers.image.licenses="AGPL-3.0-only AND 0BSD AND Apache-2.0 AND Boehm-GC AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND bzip2-1.0.6 AND CC0-1.0 AND CDLA-Permissive-2.0 AND GPL-3.0-only AND ISC AND MIT AND MIT-0 AND MPL-2.0 AND MPL-2.0+ AND Unicode-3.0 AND Unicode-DFS-2016 AND Zlib AND (0BSD OR Apache-2.0 OR MIT) AND (Apache-2.0 OR Apache-2.0 WITH LLVM-exception OR MIT) AND (Apache-2.0 OR BSD-2-Clause OR MIT) AND (Apache-2.0 OR BSL-1.0) AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) AND (Apache-2.0 OR ISC) AND (Apache-2.0 OR MIT OR Zlib) AND (Apache-2.0 OR MIT) AND (Apache-2.0 WITH LLVM-exception) AND (BSD-3-Clause OR GPL-2.0-only) AND (BSD-3-Clause OR MIT) AND (BSD-3-Clause WITH PCRE2-exception) AND (MIT OR Unlicense)" \
-    io.github.divbast.scan.sboms="/usr/local/share/divbast/sbom.cdx.json"
+    io.github.divbast.scan.sboms="/usr/local/share/divbast/sbom.cdx.json,/usr/local/share/divbast/companion.cdx.json" \
+    io.github.divbast.scan.sboms.advisory="/usr/local/share/divbast/companion.cdx.json"
 
 EXPOSE 3000
 USER 65532:65532

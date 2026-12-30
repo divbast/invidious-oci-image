@@ -57,12 +57,24 @@ source, and runs it with [Deno](https://deno.com), upstream's own release at
 the version the companion's Dockerfile names, because YouTube refused the
 companion on another build of Deno. Deno's archive is held to the sha256
 published beside it, and each module of the companion to its hash in upstream's
-`deno.lock`.
+`deno.lock`. The lock leaves out about 30 files of types from esm.sh, which
+nothing runs.
 
-`/usr/local/share/divbast/sbom.cdx.json` is an SBOM, in CycloneDX's format, of
-what a scanner does not find by itself: both programs, by commit, the
-libraries linked into Invidious, the video players, Deno, and the packages the
-companion loads. CI scans it with the image.
+Two SBOMs in `/usr/local/share/divbast/`, in CycloneDX's format, name what a
+scanner does not find by itself, or finds only in part. CI scans both with the
+image:
+
+- `sbom.cdx.json`: Invidious, by commit, the libraries linked into it, the
+  video players, Crystal, Deno, and resvg with what it is built from. A new
+  serious fault in one of these stops an update.
+- `companion.cdx.json`: the companion, by commit, and the packages it loads.
+  A new fault in one of these is listed, and does not stop an update, because
+  only upstream can move those packages.
+
+No SBOM here names the parts of Deno itself, which are V8 and the Rust
+libraries in it: Deno's release has no list of them. Nor three of Invidious'
+scripts, which upstream keeps without a version: `sse.js`,
+`silvermine-videojs-quality-selector` and `videojs-youtube-annotations`.
 
 ## The pipeline
 

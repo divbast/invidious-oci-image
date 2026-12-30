@@ -123,12 +123,18 @@ attestation of the carrier. A step that needs no network has none:
     pass on, and no other. A use of the environment there that is not
     `Deno.env.get` with a plain name fails the build, and so does an import
     of another file of the companion
-- **`sbom`** runs `build/sbom.py`, after its test, and writes the SBOM that
-  the label `io.github.divbast.scan.sboms` names. The commits of the Crystal
+- **`sbom`** runs `build/sbom.py`, after its test, and writes two SBOMs, both
+  named in the label `io.github.divbast.scan.sboms`. `companion.cdx.json`,
+  the companion and its packages, is also in
+  `io.github.divbast.scan.sboms.advisory`: a new fault there is listed and
+  does not block, since nothing here may change those packages.
+  `sbom.cdx.json` holds the rest, and blocks. The commits of the Crystal
   libraries are those `shards` fetched. The companion's packages are those
   `deno info` lists, which are fewer than `deno.lock` names: it keeps
   packages upstream stopped using. The build fails when a list is empty, and
-  when a module is in the cache and not in the SBOM
+  when a module is in the cache and not in the SBOM. Some advisories know a
+  package by its npm name alone, and others by its CPE alone: `ON_NPM` in
+  `sbom.py` gives those that need both
 - **`closure`** downloads `apt.toml`'s `closure` stage with ci's
   `apt-locked`, at the builds and sha256s `apt.lock.json` locks, and
   unpacks each `.deb` with its `status.d` entry and md5sums. The runtime
