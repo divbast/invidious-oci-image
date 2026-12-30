@@ -63,13 +63,13 @@ A change that breaks any of these is a breaking change.
 
 - **Nothing may add a shell or a package manager to the final image**
 - **No test reaches YouTube**, and no build step does. The build's network
-  goes to GitHub, the npm registry, DHI, and the four other hosts the
-  companion's modules come from: jsr.io, cdn.jsdelivr.net, esm.sh and
-  deno.land. The step that loads the companion runs with no network
+  goes to GitHub, the npm registry, DHI, and the other hosts upstream allows
+  the companion's modules from: jsr.io, cdn.jsdelivr.net, esm.sh and
+  deno.land today. The step that loads the companion runs with no network
 - **YouTube must accept this image as often as upstream's.** So the companion
-  runs on the very Deno upstream uses, never on another version or build:
-  on DHI's, one version newer, YouTube was seen to refuse it. And nothing in
-  its source or its modules is changed
+  runs on the same release of Deno that upstream compiles it with, never on
+  another version or build: on DHI's, one version newer, YouTube was seen to
+  refuse it. And nothing in its source or its modules is changed
 - **The version is Invidious' own**, `<date>-<short commit>`. The build works
   it out as upstream's code does, fails unless the program holds the same
   words, and writes it to `/app/VERSION`, which `divbast-invidious version`
@@ -107,14 +107,22 @@ attestation of the carrier. A step that needs no network has none:
   `source` does. The one `FROM denoland/deno:bin-<version>` line of its
   Dockerfile says which Deno to download from Deno's releases, held to the
   `.sha256sum` beside it. **There is no Deno version of our own, and there is
-  to be none.** `deno install --frozen` fetches the modules into
-  `/app/companion/.deno`, each held to `deno.lock`. git then says whether a
-  file differs from the commit, and as uid 65532, with no network, every
-  module loads. It writes two files into `/app/companion`: `VERSION`, the
-  date on one line and the short commit on the next, and `SETTINGS`, each
-  variable `config.ts` reads, one a line, which PID 1 is to pass on, and no
-  other. A use of the environment there that is not `Deno.env.get` with a
-  plain name fails the build
+  to be none.** The `compile` task in upstream's `deno.jsonc` says which
+  modules to start from and which hosts they may come from. The rest of that
+  line, the permissions above all, must be `KNOWN` in the Containerfile, or
+  the build fails: compare the two, change the load step and
+  `divbast-invidious` where the companion needs it, then `KNOWN`.
+  `deno install --frozen` fetches the modules into `/app/companion/.deno`,
+  each held to `deno.lock`, but for some `.d.ts` files of esm.sh, which the
+  lock leaves out and nothing runs. git then says whether a file differs from
+  the commit, and as uid 65532, with no network, every module loads. It
+  writes three files into `/app/companion`:
+  - `VERSION`: the date on one line, and the short commit on the next
+  - `HOSTS`: one line, the value of Deno's `--allow-import`
+  - `SETTINGS`: each variable `config.ts` reads, one a line, which PID 1 is to
+    pass on, and no other. A use of the environment there that is not
+    `Deno.env.get` with a plain name fails the build, and so does an import
+    of another file of the companion
 - **`sbom`** runs `build/sbom.py`, after its test, and writes the SBOM that
   the label `io.github.divbast.scan.sboms` names. The commits of the Crystal
   libraries are those `shards` fetched. The companion's packages are those
@@ -131,9 +139,9 @@ attestation of the carrier. A step that needs no network has none:
 - **`prune`** adds resvg from `ghcr.io/divbast/resvg`, a carrier image of
   divbast/native-tools, and runs `build/prune.sh`, with Invidious, Deno and
   resvg each as a package of one file: it keeps Open Sans and every package
-  that ships a library the three load, and drops the rest. When upstream stops using
-  a library, its package falls out by itself, and its root in `apt.toml` can
-  go
+  that ships a library the three load, and drops the rest. When upstream
+  stops using a library, its package falls out by itself, and its root in
+  `apt.toml` can go
 - **`libcheck`** puts the tree together, traces every ELF file with the
   runtime's loader, and fails on a library that is missing and on a setuid
   or setgid file. Then it draws the captcha's numbers in that tree, with the
@@ -221,12 +229,12 @@ Invidious is reported to upstream, and fixed there.
   `build/sbom_test.py`, on the image's Python. The checks written in the
   Containerfile have no test: `libcheck`'s, the version's, the one that each
   Crystal library ships a licence text, and the companion's commit, Deno and
-  source are bash, which hadolint reads; the captcha's and `SETTINGS`' are
-  Python, which no linter reads. So after a change to one, break a copy of the
-  Containerfile and see the build fail. Bash in either place runs under
-  `set -euo pipefail`, and never matches with `grep -q` or `head` at the end
-  of a pipe: under `pipefail`, the writer they stop reading from fails the
-  pipeline
+  source are bash, which hadolint reads; the captcha's, the compile task's and
+  `SETTINGS`' are Python, which no linter reads. So after a change to one,
+  break a copy of the Containerfile and see the build fail. Bash in either
+  place runs under `set -euo pipefail`, and never matches with `grep -q` or
+  `head` at the end of a pipe: under `pipefail`, the writer they stop reading
+  from fails the pipeline
 - `build/prune.sh` and its test are the PostgreSQL image's, unchanged, and
   the chromium image's but for a few lines. A fix to one goes to all
 - A test suite that has never failed proves nothing. When adding a check, prove

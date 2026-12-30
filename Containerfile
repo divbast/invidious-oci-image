@@ -138,8 +138,9 @@ RUN --network=none day=$(git log -1 --format=%cs); \
 # The companion, which makes the tokens YouTube asks for and passes the
 # videos on: upstream's source at the pinned commit, run by Deno, with its
 # modules beside it. Upstream compiles it into one program instead. YouTube
-# has refused the companion on another build of Deno, so it runs on the very
-# one upstream uses, and neither the source nor a module is changed.
+# has refused the companion on another build of Deno, so it runs on the same
+# release upstream compiles it with, and neither the source nor a module is
+# changed.
 FROM toolchain AS companion
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG COMPANION_COMMIT
@@ -178,24 +179,55 @@ RUN mapfile -t versions < <(sed -nE 's|^FROM denoland/deno:bin-([0-9]+(\.[0-9]+)
     fi; \
     echo "${version}" >/facts/deno
 WORKDIR /app/companion
+# Upstream says how the companion runs in one line of deno.jsonc, its compile
+# task. The modules it includes beside the main one are those it imports by a
+# name it works out at run time, which Deno cannot find by reading the
+# source; those and the hosts modules may come from are read from there. The
+# rest is the permissions and arguments that the load below and
+# divbast-invidious follow. So the build fails when that rest is not the line
+# they were written for, and a person compares.
+RUN --network=none python3 -I - <<'EOF'
+import json, re, sys
+
+KNOWN = (
+    "deno compile --output invidious_companion --allow-net --allow-env --allow-read --allow-sys=hostname"
+    " --allow-write=/var/tmp/youtubei.js,/tmp/invidious-companion.sock,/tmp/companionsock src/main.ts"
+    """ --_version_date="$(git log -1 --format=%ci | awk '{print $1}' | sed s/-/./g)\""""
+    ' --_version_commit="$(git rev-list HEAD --max-count=1 --abbrev-commit)"'
+)
+tasks = re.findall(r'^\s*"compile":\s*("(?:[^"\\]|\\.)*")', open("deno.jsonc").read(), re.MULTILINE)
+if len(tasks) != 1:
+    sys.exit(f"ERROR: deno.jsonc must have one compile task, a text on one line, not {len(tasks)}")
+task = json.loads(tasks[0])
+roots = re.findall(r" --include[ =](\S+)", task)
+hosts = re.findall(r" --allow-import=(\S+)", task)
+rest = re.sub(r" --(include[ =]|allow-import=)\S+", "", task)
+if rest != KNOWN:
+    sys.exit(
+        "ERROR: upstream compiles the companion with other options than this image knows. deno.jsonc has, without its"
+        f" roots and hosts:\n  {rest}\nand the Containerfile knows:\n  {KNOWN}\nCompare the two. Give what is new to"
+        " the companion here, where every module loads, and in divbast-invidious; then make KNOWN the new line"
+    )
+if not roots or len(hosts) != 1:
+    sys.exit(f"ERROR: the compile task must include modules, and name its hosts once: {roots} {hosts}")
+open("/facts/roots", "w").writelines(f"{root}\n" for root in ["src/main.ts", *roots])
+open("/facts/hosts", "w").write(f"{hosts[0]}\n")
+EOF
 # The companion's modules, into a cache of its own, each held to its hash in
 # deno.lock: --frozen fails the build on one that differs or is not listed.
-# The two modules after the main one are those upstream imports by a name it
-# works out at run time, which Deno cannot find by reading the source.
+# deno.lock leaves out a few files of types from esm.sh, which nothing runs.
 ENV DENO_DIR=/app/companion/.deno DENO_NO_UPDATE_CHECK=1 NO_COLOR=1
-RUN roots=(src/main.ts src/lib/helpers/youtubePlayerReq.ts src/lib/helpers/getFetchClient.ts); \
-    deno install --frozen \
-        --allow-import=github.com:443,jsr.io:443,cdn.jsdelivr.net:443,esm.sh:443,deno.land:443 \
-        --entrypoint "${roots[@]}"; \
-    printf '%s\n' "${roots[@]}" >/facts/roots
+RUN mapfile -t roots </facts/roots; \
+    deno install --frozen --allow-import="$(</facts/hosts)" --entrypoint "${roots[@]}"
 # What the companion loads goes to /facts, for the SBOM. Then git says
 # whether a file of the source is other than the commit has it, deno.lock
 # included, before .git goes. VERSION holds the two words upstream compiles
-# in. SETTINGS holds the name of each variable config.ts reads, one a line,
-# since divbast-invidious is to pass the companion those settings and no
-# others: a name missing here would be a setting that does nothing, without a
-# word. So every use of the environment there must be Deno.env.get with one
-# plain name.
+# in, and HOSTS the value of --allow-import. SETTINGS holds the name of each
+# variable config.ts reads, one a line, since divbast-invidious is to pass
+# the companion those settings and no others: a name missing here would be a
+# setting that does nothing, without a word. So every use of the environment
+# there must be Deno.env.get with one plain name, and the file must import
+# none of the companion's own, where such a use could be.
 RUN --network=none n=0; \
     while read -r root; do \
         n=$((n + 1)); \
@@ -208,17 +240,22 @@ RUN --network=none n=0; \
     fi; \
     day=$(git log -1 --format=%cs); \
     printf '%s\n' "${day//-/.}" "${COMPANION_COMMIT:0:7}" >VERSION; \
+    cp /facts/hosts HOSTS; \
     rm -r .git
 RUN --network=none python3 -I - <<'EOF'
-import re, sys
+import json, re, sys
 
 source = open("src/lib/helpers/config.ts").read()
 names = [name for _, name in re.findall(r"""\bDeno\.env\.get\(\s*(["'`])(\w+)\1,?\s*\)""", source)]
-uses = len(re.findall(r"""[.{"'`]\s*env\b""", source))
+uses = len(re.findall(r"""[.,{"'`]\s*env\b""", source))
 if len(names) != uses:
     sys.exit(f"ERROR: config.ts uses the environment {uses} times, and {len(names)} are Deno.env.get with a plain name")
 if "SERVER_SECRET_KEY" not in names:
     sys.exit("ERROR: config.ts does not read SERVER_SECRET_KEY")
+modules = {module["specifier"]: module for module in json.load(open("/facts/graph-1.json"))["modules"]}
+for imported in modules["file:///app/companion/src/lib/helpers/config.ts"]["dependencies"]:
+    if imported.get("code", {}).get("specifier", "").startswith("file:"):
+        sys.exit(f"ERROR: config.ts imports {imported['specifier']}, which may read settings that SETTINGS would lack")
 with open("SETTINGS", "w") as settings:
     settings.writelines(f"{name}\n" for name in sorted(set(names)))
 EOF
@@ -231,8 +268,7 @@ RUN --network=none chown -R -h 0:0 .; \
     chmod -R u=rwX,go=rX .; \
     chroot --userspec=65532:65532 --skip-chdir / \
         env SERVER_SECRET_KEY=0123456789abcdef CACHE_DIRECTORY=/tmp \
-        deno run --cached-only --frozen \
-        --allow-import=github.com:443,jsr.io:443,cdn.jsdelivr.net:443,esm.sh:443,deno.land:443 \
+        deno run --cached-only --frozen --allow-import="$(<HOSTS)" \
         --allow-net --allow-env --allow-sys=hostname \
         --allow-read=/app/companion,/tmp/youtubei.js --allow-write=/tmp/youtubei.js - <<'EOF'
 await import("./src/main.ts");
