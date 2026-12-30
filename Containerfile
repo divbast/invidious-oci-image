@@ -184,7 +184,9 @@ RUN find /out ! -type d -printf '%P\n' >/tmp/added; \
 # with resvg and its arguments as the patched source gives them, and the
 # source's own <text> elements. resvg draws a clock without numbers when it
 # has no font for them, and still exits 0: it only says so on stderr. So
-# anything it writes there fails the build.
+# anything it writes there fails the build, and so does a picture that is
+# the same as one drawn from the SVG without its <text> elements, should
+# resvg stop saying it.
 FROM prune AS libcheck
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 COPY --from=runtime / /check/
@@ -232,13 +234,21 @@ call = re.search(r'Process\.run\("(/[^"]+)", (\[[^\]]*\])', source)
 numbers = re.findall(r"<text .*</text>", source)
 if not call or not numbers:
     sys.exit("ERROR: captcha.cr holds no call of a program with a list of arguments, or no <text>")
-svg = '<svg viewBox="0 0 100 100" width="200px" height="200px">' + "".join(numbers) + "</svg>"
-drawn = subprocess.run(
-    ["chroot", "--userspec=65532:65532", "/check", call[1], *json.loads(call[2])],
-    input=svg.encode(), capture_output=True,
-)
-if drawn.returncode or drawn.stderr or not drawn.stdout.startswith(b"\x89PNG"):
-    sys.exit(f"ERROR: {call[1]} did not draw the captcha's numbers: exit {drawn.returncode}, {drawn.stderr.decode()}")
+
+
+def draw(elements):
+    svg = '<svg viewBox="0 0 100 100" width="200px" height="200px">' + "".join(elements) + "</svg>"
+    drawn = subprocess.run(
+        ["chroot", "--userspec=65532:65532", "/check", call[1], *json.loads(call[2])],
+        input=svg.encode(), capture_output=True,
+    )
+    if drawn.returncode or drawn.stderr or not drawn.stdout.startswith(b"\x89PNG"):
+        sys.exit(f"ERROR: {call[1]} did not draw the captcha: exit {drawn.returncode}, {drawn.stderr.decode()}")
+    return drawn.stdout
+
+
+if draw(numbers) == draw([]):
+    sys.exit(f"ERROR: {call[1]} drew the captcha without its numbers, and said nothing")
 print(f"{call[1]} draws the captcha's {len(numbers)} numbers")
 EOF
 

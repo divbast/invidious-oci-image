@@ -119,7 +119,8 @@ Invidious is reported to upstream, and fixed there.
   patch again for the new lines
 - **resvg does not fail when it has no font for a text.** It draws the clock
   without numbers, says so on stderr alone, and exits 0. So the build fails
-  on anything it writes there. The SVG asks for Arial, and resvg falls back
+  on anything it writes there, and on a picture that is the same as one
+  drawn without the texts. The SVG asks for Arial, and resvg falls back
   to its serif family, which `--serif-family` makes Open Sans
 
 ## Where the shared parts live
