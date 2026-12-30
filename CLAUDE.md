@@ -171,6 +171,29 @@ Invidious is reported to upstream, and fixed there.
   drawn without the texts. The SVG asks for Arial, and resvg falls back
   to its serif family, which `--serif-family` makes Open Sans
 
+## The settings
+
+`internal/settings` turns the container's environment and Invidious' config
+file into one environment for each program. `serve` is to call it, and does
+not exist yet.
+
+- **Neither program gets the other's settings.** The companion runs code that
+  YouTube sends, so it gets the names in `SETTINGS`, the time zone, the
+  proxy and certificate variables, and what the image sets. All else goes to
+  Invidious alone
+- **No error, note or test output holds a value**: name the variable instead
+- **Invidious reads each `INVIDIOUS_` variable as YAML.** A bare `::` is a
+  mapping there, so it is passed on in quotes
+- **Another companion wins.** When the variable, `INVIDIOUS_CONFIG` or the
+  config file names one, the image's own does not run. There is no YAML
+  parser: `list.go` looks for the one key. An admin who saves the preferences
+  page has Invidious write its whole configuration to the file, the image's
+  own list included, and that list must not count as another. So its lines
+  are in `list.go`, and `testdata/admin-save.yml` is such a file, written by
+  Invidious itself. When upstream changes how it writes the list, save the
+  page again on the new version, put the file there, and make `saved` in
+  `list.go` the new lines
+
 ## Where the shared parts live
 
 - **divbast/ci**, checked out by `just setup` into `.ci/` at the one commit
