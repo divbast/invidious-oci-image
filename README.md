@@ -37,6 +37,14 @@ Upstream links every library into the program. This image loads DHI's
 packages instead, which DHI patches and a scanner sees.
 The version is Invidious' own: the date and the short id of the commit.
 
+One patch goes on Invidious, `build/captcha.patch`. Upstream draws the
+picture of a clock that a new account's captcha shows by starting a program
+through a shell, which this image does not have. The patch has
+[resvg](https://github.com/linebender/resvg) draw it instead, in the same
+font, Open Sans. resvg comes from
+[divbast/native-tools](https://github.com/divbast/native-tools), which builds
+it from source.
+
 ## The pipeline
 
 Three workflows, each a short caller of divbast/ci's reusable workflow of
@@ -58,8 +66,8 @@ the same purpose, at one pinned release of it:
 Renovate opens a pull request for each pin that moves. The DHI images, the
 packages in `apt.toml` and the date of DHI's package index move together,
 and `apt.lock.json` is worked out again in that pull request. The others
-are Invidious' commit, Crystal, divbast/ci, `go.mod`'s `go` line and the
-tools in `mise.toml`.
+are Invidious' commit, Crystal, resvg, divbast/ci, `go.mod`'s `go` line and
+the tools in `mise.toml`.
 
 Each green update joins the merge queue of `main`, which tests it on top of
 `main` and merges it, while the repository variable `INVIDIOUS_AUTOMERGE` is

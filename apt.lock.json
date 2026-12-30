@@ -3,6 +3,7 @@
   "stages": {
     "closure": {
       "amd64": [
+        {"package": "fonts-open-sans=1.11-2+deb13u0+dhi0", "sha256": "c6ff18edd8131ba3ab11f0462759d6b2badab41cf498a6e3190f80395058b461"},
         {"package": "liblzma5=5.8.1-1+deb13u2+dhi0", "sha256": "ea18932a60ee4b1dbcf214a4f834d5be3a30200029d65dd846e9ae1e7903528c"},
         {"package": "libpcre2-8-0=10.46-1~deb13u3+dhi0", "sha256": "02c16f512f875f2259ef68c71d5a43f042a57674d3b9fce052b45c2fe8522bc2"},
         {"package": "libsqlite3-0=3.46.1-7+deb13u2+dhi12", "sha256": "3862cfaeef84a9b9d68d57ffceca5477f85e05ee46f793a421c92775c2d8b57f"},
@@ -14,6 +15,7 @@
         {"package": "zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1+dhi0", "sha256": "6d2cdce4a8e63c0a4d1aca9a634c612bec79da6174092bc38b9c5dc238be2b4f"}
       ],
       "arm64": [
+        {"package": "fonts-open-sans=1.11-2+deb13u0+dhi0", "sha256": "c6ff18edd8131ba3ab11f0462759d6b2badab41cf498a6e3190f80395058b461"},
         {"package": "liblzma5=5.8.1-1+deb13u2+dhi0", "sha256": "4bf988fd1fe3405a51c0c6f9ea0ff87564f3df133407e807dbbf8687d7882a11"},
         {"package": "libpcre2-8-0=10.46-1~deb13u3+dhi0", "sha256": "4d69da0ca4ff3775640ae7d2244b3c3f6c100d6a0c11715010dc694fdb907363"},
         {"package": "libsqlite3-0=3.46.1-7+deb13u2+dhi12", "sha256": "4d7199e26585519b41a8ca27f021ca120ce47e86ce5552b81713a60f310389a6"},
@@ -24,7 +26,7 @@
         {"package": "openssl-provider-legacy=3.5.10-1~deb13u1+dhi2", "sha256": "d7884c7cc8bf53efd205599e2195ffbe09a138c602c71a200106747f9590829c"},
         {"package": "zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1+dhi0", "sha256": "1d47995956eb911f3209c917d0b4b98ae2b2a0adb5216bd208e8fb6419b19540"}
       ],
-      "inputs": "sha256:854ad3eb0c532be269273577b0b2dea7245aa4dd03cd7274aea6e9467f5d8d1e"
+      "inputs": "sha256:8f05d1f545ed67561467959f9cf566604d98d1bf4bc2a6e61bdaeeb25c39dc7f"
     },
     "toolchain": {
       "amd64": [

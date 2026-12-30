@@ -42,13 +42,13 @@ packages = [
 ]
 
 # The libraries Invidious loads, with whatever they need that the runtime
-# does not hold. The closure stage unpacks them over the runtime, the
-# status_image, and the prune stage then drops what no program in the image
-# loads. The runtime's own packages name three that DHI's static image
-# leaves out: debconf, which asks questions when a package is installed,
-# openssl, the command, and gcc-14-base, which holds documentation. The
-# image needs none of them, so each such relation is allowed to be unmet,
-# and no other.
+# does not hold, and Open Sans, the font of the captcha's numbers. The
+# closure stage unpacks them over the runtime, the status_image, and the
+# prune stage then drops what no program in the image loads. The runtime's
+# own packages name three that DHI's static image leaves out: debconf, which
+# asks questions when a package is installed, openssl, the command, and
+# gcc-14-base, which holds documentation. The image needs none of them, so
+# each such relation is allowed to be unmet, and no other.
 [[stage]]
 name = "closure"
 image = "dhi.io/python:3.15.3-debian13-dev@sha256:ce53f8fe77aff375d3ca8559a83d6adbba4ff29b5f9d9e7835a2cb52ab49816d"
@@ -56,6 +56,7 @@ kind = "download"
 status_image = "dhi.io/static:20250419-glibc-debian13@sha256:d0c4f2aa83bcc606bbad05545c3733ae4f78ce3fada63222df6ccecf08c4fb55"
 allow_unmet = ["ca-certificates:debconf", "ca-certificates:openssl", "libgcc-s1:gcc-14-base"]
 packages = [
+  "fonts-open-sans=1.11-2+deb13u0+dhi0",
   "libpcre2-8-0=10.46-1~deb13u3+dhi0",
   "libsqlite3-0=3.46.1-7+deb13u2+dhi12",
   "libssl3t64=3.5.10-1~deb13u1+dhi2",

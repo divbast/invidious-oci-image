@@ -85,10 +85,15 @@ RUN git init -q .; \
 # config/config.yml in its own folder, so that is a link into the volume.
 # The packages' files keep no owner and no mode of their own. /app/VERSION
 # is the version upstream's code puts together from the same two git
-# commands, and must be in the program word for word.
+# commands, and must be in the program word for word. One patch goes on
+# first: the captcha is drawn by resvg, started directly, where upstream
+# starts another program through a shell. git apply takes the patch whole,
+# or fails the build when upstream has changed the lines.
 FROM source AS build
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
-RUN crystal build ./src/invidious.cr --release --warnings all --link-flags "-lxml2 -llzma"
+COPY build/captcha.patch /tmp/
+RUN git apply --verbose /tmp/captcha.patch; \
+    crystal build ./src/invidious.cr --release --warnings all --link-flags "-lxml2 -llzma"
 RUN day=$(git log -1 --format=%cs); \
     commit=$(git rev-list HEAD --max-count=1 --abbrev-commit); \
     version="${day//-/.}-${commit}"; \
@@ -104,14 +109,14 @@ RUN day=$(git log -1 --format=%cs); \
     chown -R -h 0:0 /out/app; \
     chmod -R u=rwX,go=rX /out/app
 
-# The libraries Invidious loads: apt.toml's closure stage, downloaded by
-# apt-locked at exactly the builds and sha256s apt.lock.json locks for the
-# architecture. divbast-apt-lock resolved them against this runtime, and
-# checked every package's relations then. Each .deb is unpacked into /out
-# with its control file in /var/lib/dpkg/status.d and its md5sums beside
-# it, so scanners list the package and know its files, which /lists names
-# for the prune stage. No maintainer script runs, and none is needed: the
-# libraries are found in the loader's default directories.
+# The libraries Invidious loads, and Open Sans: apt.toml's closure stage,
+# downloaded by apt-locked at exactly the builds and sha256s apt.lock.json
+# locks for the architecture. divbast-apt-lock resolved them against this
+# runtime, and checked every package's relations then. Each .deb is unpacked
+# into /out with its control file in /var/lib/dpkg/status.d and its md5sums
+# beside it, so scanners list the package and know its files, which /lists
+# names for the prune stage. No maintainer script runs, and none is needed:
+# the libraries are found in the loader's default directories.
 FROM toolchain AS closure
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG TARGETARCH
@@ -129,19 +134,28 @@ RUN apt-locked download closure /tmp/debs; \
     done; \
     rm -rf /out/usr/share/man /out/usr/share/lintian /out/usr/share/bug /tmp/ctl /tmp/debs /var/lib/apt/lists/*
 
-# Only the packages the image uses ship. Invidious stands beside them as a
-# package of one file, so prune.sh keeps it and every package that ships a
-# library it loads, traced by the runtime's own loader in a chroot of the
-# image's tree, and deletes the rest, with their status.d entries: no list
-# here names a library. One loaded only at run time, with dlopen, would not
-# be seen; Invidious loads none. What is kept and dropped goes to the build
-# log. A file the runtime has too fails the build, so no package replaces
-# one of the runtime's. Every setuid and setgid bit goes: the image runs
-# with no new privileges, and none is of use.
+# resvg, which draws the captcha: divbast/native-tools' carrier image, which
+# holds the program and the licences of what it is built from. It loads
+# nothing but the runtime's glibc and libgcc.
+FROM ghcr.io/divbast/resvg:latest AS resvg
+
+# Only the packages the image uses ship. Invidious and resvg each stand
+# beside them as a package of one file, so prune.sh keeps them and every
+# package that ships a library they load, traced by the runtime's own
+# loader in a chroot of the image's tree, and deletes the rest, with their
+# status.d entries: no list here names a library. Open Sans is a font, which
+# nothing loads, so it is named. A library loaded only at run time, with
+# dlopen, would not be seen; neither program loads one. What is kept and
+# dropped goes to the build log. A file the runtime has too fails the
+# build, so no package replaces one of the runtime's. Every setuid and
+# setgid bit goes: the image runs with no new privileges, and none is of
+# use.
 FROM closure AS prune
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 COPY --from=runtime / /check/
 COPY --from=build /out/ /out/
+COPY --from=resvg /resvg /out/usr/local/bin/resvg
+COPY --from=resvg /doc/resvg /out/usr/local/share/doc/resvg
 COPY build/prune.sh /usr/local/bin/prune
 RUN find /out ! -type d -printf '%P\n' >/tmp/added; \
     while read -r f; do \
@@ -151,9 +165,10 @@ RUN find /out ! -type d -printf '%P\n' >/tmp/added; \
         fi; \
     done </tmp/added; \
     echo /app/invidious/invidious >/lists/invidious; \
+    echo /usr/local/bin/resvg >/lists/resvg; \
     cp -a /out/. /check/; \
     cp /usr/bin/env /check/tmp/env; \
-    prune /check /out /lists invidious; \
+    prune /check /out /lists invidious resvg fonts-open-sans; \
     find /out ! -type l -perm /6000 -exec chmod ug-s {} +; \
     rm -rf /check /tmp/added
 
@@ -164,6 +179,12 @@ RUN find /out ! -type d -printf '%P\n' >/tmp/added; \
 # The image takes /out from here, so nothing ships unchecked. The folder
 # for the volume is empty, and belongs to the image's user, from which a
 # new named volume takes its owner.
+#
+# Then the captcha's numbers are drawn in that tree, as the image's user,
+# with resvg and its arguments as the patched source gives them, and the
+# source's own <text> elements. resvg draws a clock without numbers when it
+# has no font for them, and still exits 0: it only says so on stderr. So
+# anything it writes there fails the build.
 FROM prune AS libcheck
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 COPY --from=runtime / /check/
@@ -200,8 +221,26 @@ RUN cp -a /out/. /check/; \
         sed 's/^/ERROR: setuid or setgid: /' /tmp/setid >&2; \
         exit 1; \
     fi; \
-    rm -rf /check /tmp/added /tmp/elf /tmp/list /tmp/missing /tmp/setid; \
+    rm /check/tmp/env /tmp/added /tmp/elf /tmp/list /tmp/missing /tmp/setid; \
     install -d -m 0700 /volumes/config
+COPY --from=build /invidious/src/invidious/user/captcha.cr /tmp/
+RUN python3 -I - <<'EOF'
+import json, re, subprocess, sys
+
+source = open("/tmp/captcha.cr").read()
+call = re.search(r'Process\.run\("(/[^"]+)", (\[[^\]]*\])', source)
+numbers = re.findall(r"<text .*</text>", source)
+if not call or not numbers:
+    sys.exit("ERROR: captcha.cr holds no call of a program with a list of arguments, or no <text>")
+svg = '<svg viewBox="0 0 100 100" width="200px" height="200px">' + "".join(numbers) + "</svg>"
+drawn = subprocess.run(
+    ["chroot", "--userspec=65532:65532", "/check", call[1], *json.loads(call[2])],
+    input=svg.encode(), capture_output=True,
+)
+if drawn.returncode or drawn.stderr or not drawn.stdout.startswith(b"\x89PNG"):
+    sys.exit(f"ERROR: {call[1]} did not draw the captcha's numbers: exit {drawn.returncode}, {drawn.stderr.decode()}")
+print(f"{call[1]} draws the captcha's {len(numbers)} numbers")
+EOF
 
 # divbast-invidious, the image's own command, from this repository's Go
 # code, static, on the standard library alone. The acceptance suite is the
@@ -228,17 +267,20 @@ COPY --from=libcheck --chown=65532:65532 /volumes/ /
 # which is the Crystal libraries of its shard.lock, as each one's LICENSE
 # gives it, Crystal's standard library (Apache-2.0) and its garbage
 # collector (Boehm-GC); of the scripts, styles and fonts under assets/, as
-# their headers and Invidious' own licences page give them; and of each
-# added package, as its copyright file gives them for the library it ships.
+# their headers and Invidious' own licences page give them; of resvg and
+# the crates linked into it, as the carrier's SBOM gives them; and of each
+# added package, as its copyright file gives them for the library or font it
+# ships.
 # Terms of a package's packaging, tests and build scripts are not among
 # them. libsqlite3-0, whose file says public domain, has no id here. Which
 # file of a package carries which licence is in
-# /usr/share/doc/<package>/copyright.
+# /usr/share/doc/<package>/copyright, and of a crate in
+# /usr/local/share/doc/resvg.
 LABEL org.opencontainers.image.source="https://github.com/divbast/invidious-oci-image" \
     org.opencontainers.image.url="https://github.com/divbast/invidious-oci-image" \
     org.opencontainers.image.title="invidious" \
     org.opencontainers.image.description="Invidious, a web front end for YouTube, with no shell" \
-    org.opencontainers.image.licenses="AGPL-3.0-only AND 0BSD AND Apache-2.0 AND Boehm-GC AND BSD-2-Clause AND BSD-3-Clause AND GPL-3.0-only AND ISC AND MIT AND Zlib AND (BSD-3-Clause OR GPL-2.0-only) AND (BSD-3-Clause WITH PCRE2-exception)"
+    org.opencontainers.image.licenses="AGPL-3.0-only AND 0BSD AND Apache-2.0 AND Boehm-GC AND BSD-2-Clause AND BSD-3-Clause AND GPL-3.0-only AND ISC AND MIT AND Unicode-3.0 AND Zlib AND (0BSD OR Apache-2.0 OR MIT) AND (Apache-2.0 OR MIT) AND (Apache-2.0 OR MIT OR Zlib) AND (BSD-3-Clause OR GPL-2.0-only) AND (BSD-3-Clause WITH PCRE2-exception) AND (MIT OR Unlicense)"
 
 EXPOSE 3000
 USER 65532:65532

@@ -85,10 +85,10 @@ checks Docker's signature on each before anything is built:
   was asked for, and calls the branch `master`, which Invidious shows in its
   footer. `shards` then fetches the Crystal libraries by the version tags in
   upstream's `shard.lock`, which has no checksums
-- **`build`** runs upstream's own build command, less `--static`. The
-  compiler runs upstream's scripts, which fetch the video players from the
-  npm registry and check them. `config/config.yml` is a link to
-  `/config/config.yml`, since Invidious writes to that one path
+- **`build`** applies `build/captcha.patch`, then runs upstream's own build
+  command, less `--static`. The compiler runs upstream's scripts, which fetch
+  the video players from the npm registry and check them. `config/config.yml`
+  is a link to `/config/config.yml`, since Invidious writes to that one path
 - **`closure`** downloads `apt.toml`'s `closure` stage with ci's
   `apt-locked`, at the builds and sha256s `apt.lock.json` locks, and
   unpacks each `.deb` with its `status.d` entry and md5sums. The runtime
@@ -96,14 +96,31 @@ checks Docker's signature on each before anything is built:
   none of them: `allow_unmet` in `apt.toml` lists each such relation, and
   `divbast-apt-lock` fails on one that is missing from the list, or that is
   met
-- **`prune`** runs `build/prune.sh`, with Invidious as a package of one
-  file: it keeps every package that ships a library Invidious loads, and
-  drops the rest. When upstream stops using a library, its package falls out
-  by itself, and its root in `apt.toml` can go
+- **`prune`** adds resvg from `ghcr.io/divbast/resvg`, a carrier image of
+  divbast/native-tools, and runs `build/prune.sh`, with Invidious and resvg
+  each as a package of one file: it keeps Open Sans and every package that
+  ships a library the two load, and drops the rest. When upstream stops using
+  a library, its package falls out by itself, and its root in `apt.toml` can
+  go
 - **`libcheck`** puts the tree together, traces every ELF file with the
   runtime's loader, and fails on a library that is missing and on a setuid
-  or setgid file. The image takes the tree from here alone
+  or setgid file. Then it draws the captcha's numbers in that tree, with the
+  arguments in the patched source. The image takes the tree from here alone
 - **`launcher`** builds `divbast-invidious`, static, from `cmd/`
+
+### The one patch
+
+`build/captcha.patch` is the only change to upstream's code. The captcha is a
+clock, which upstream draws by starting `rsvg-convert` through a shell; the
+patch starts resvg itself. **There is to be no second patch**: a fault in
+Invidious is reported to upstream, and fixed there.
+
+- When upstream changes the lines, `git apply` fails the build: write the
+  patch again for the new lines
+- **resvg does not fail when it has no font for a text.** It draws the clock
+  without numbers, says so on stderr alone, and exits 0. So the build fails
+  on anything it writes there. The SVG asks for Arial, and resvg falls back
+  to its serif family, which `--serif-family` makes Open Sans
 
 ## Where the shared parts live
 
@@ -112,6 +129,8 @@ checks Docker's signature on each before anything is built:
   imports, the Go tools in `.ci/bin/`, `apt-locked`, the acceptance
   `harness`, and `go/golangci.yml`. A change to ci reaches this repository
   only through the Renovate pull request that moves every pin of it at once
+- **divbast/native-tools**, which builds resvg from source and publishes it as
+  `ghcr.io/divbast/resvg`
 - **divbast/renovate-config**, the presets `renovate.json` extends: its
   managers read `apt.toml`'s roots, images and index date, and its rule
   regenerates `apt.lock.json` in the same pull request
