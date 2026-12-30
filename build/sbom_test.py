@@ -95,6 +95,9 @@ class SBOM(unittest.TestCase):
             (empty / ".shards.info").write_text("---\nversion: 1.0\nshards:\n", encoding="utf-8")
             for name, call in (
                 ("place", lambda: sbom.module("https://example.org/a/mod.ts")),
+                ("a folder at esm.sh", lambda: sbom.module("https://esm.sh/stable/react@18.2.0/es2022/react.mjs")),
+                ("a mark at esm.sh", lambda: sbom.module("https://esm.sh/*react@18.2.0")),
+                ("a folder at jsDelivr", lambda: sbom.module("https://cdn.jsdelivr.net/wp/plugins/a@1.2.3/a.js")),
                 ("version", lambda: sbom.component("deno", "", "pkg:cargo/deno@")),
                 ("shards", lambda: sbom.shards(empty, empty)),
                 ("players", lambda: sbom.players(empty)),

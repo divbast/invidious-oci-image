@@ -185,7 +185,8 @@ WORKDIR /app/companion
 # source; those and the hosts modules may come from are read from there. The
 # rest is the permissions and arguments that the load below and
 # divbast-invidious follow. So the build fails when that rest is not the line
-# they were written for, and a person compares.
+# they were written for, and a person compares. It fails too when upstream's
+# Dockerfile runs any task but that one, or anything beside it.
 RUN --network=none python3 -I - <<'EOF'
 import json, re, sys
 
@@ -195,6 +196,16 @@ KNOWN = (
     """ --_version_date="$(git log -1 --format=%ci | awk '{print $1}' | sed s/-/./g)\""""
     ' --_version_commit="$(git rev-list HEAD --max-count=1 --abbrev-commit)"'
 )
+runs = [
+    line.strip()
+    for line in open("Dockerfile")
+    if re.search(r"\bdeno\s+[^#]*\b(task|compile)\b", line) and not line.lstrip().startswith("#")
+]
+if runs != ["deno task compile"]:
+    sys.exit(
+        f"ERROR: the companion's Dockerfile must compile it with one line, deno task compile, and has {runs}. Read what"
+        " upstream runs now, and have this step read that task"
+    )
 tasks = re.findall(r'^\s*"compile":\s*("(?:[^"\\]|\\.)*")', open("deno.jsonc").read(), re.MULTILINE)
 if len(tasks) != 1:
     sys.exit(f"ERROR: deno.jsonc must have one compile task, a text on one line, not {len(tasks)}")

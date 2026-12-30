@@ -41,11 +41,14 @@ PLAYER = re.compile(r"""^version: ["']?([^\s"']+)["']?$""", re.MULTILINE)
 JSR = re.compile(r"https://jsr\.io/(?P<name>@[^/]+/[^/]+)/(?P<version>[^/_]+)/")
 GITHUB = re.compile(r"https://cdn\.jsdelivr\.net/gh/(?P<name>[^/]+/[^/@]+)@(?P<version>[^/]+)/")
 NPM = re.compile(
-    r"https://(?:cdn\.jsdelivr\.net/npm|esm\.sh(?:/v\d+)?)/(?P<name>(?:@[^/]+/)?[^/@]+)@(?P<version>[^/?&]+)",
+    r"https://(?:cdn\.jsdelivr\.net/npm|esm\.sh(?:/v\d+)?)/(?P<name>(?:@[\w.~-]+/)?[\w.~-]+)@(?P<version>[^/?&]+)",
 )
-# deno.land, and any host upstream may add: <name>@<version>, in any folder
+# deno.land, and any host upstream may add: <name>@<version>, in any folder.
+# Not the two hosts above: what they serve is on npm or GitHub, so an address
+# of theirs in a form not known here must be read by a person, or a fault
+# published under the package's name there would be missed
 OTHER = re.compile(
-    r"(?P<origin>https://[^/]+/(?:[^?]*?/)??(?P<name>(?:@[^/]+/)?[^/@?]+)@v?(?P<version>[^/?&]+))",
+    r"(?P<origin>https://(?!esm\.sh/|cdn\.jsdelivr\.net/)[^/]+/(?:[^?]*?/)??(?P<name>(?:@[^/]+/)?[^/@?]+)@v?(?P<version>[^/?&]+))",
 )
 
 # The packages that are on npm too, by their names there: some advisories
@@ -111,7 +114,7 @@ def address(url: str) -> Component:
         purl = f"pkg:generic/{quote(m['name'], safe='/')}@{m['version']}?download_url={quote(m['origin'], safe='')}"
         product = m["name"].rpartition("/")[2]
         return component(m["name"], m["version"], purl, f"{product}:{product}")
-    msg = f"the companion loads {url}, which does not say its package and version: teach address() to name it"
+    msg = f"the companion loads {url}, which does not say for sure which package it is: teach address() to name it"
     raise SBOMError(msg)
 
 

@@ -108,9 +108,10 @@ attestation of the carrier. A step that needs no network has none:
   Dockerfile says which Deno to download from Deno's releases, held to the
   `.sha256sum` beside it. **There is no Deno version of our own, and there is
   to be none.** The `compile` task in upstream's `deno.jsonc` says which
-  modules to start from and which hosts they may come from. The rest of that
-  line, the permissions above all, must be `KNOWN` in the Containerfile, or
-  the build fails: compare the two, change the load step and
+  modules to start from and which hosts they may come from; the build fails
+  when upstream's Dockerfile runs another task, or a second one. The rest of
+  that line, the permissions above all, must be `KNOWN` in the Containerfile,
+  or the build fails: compare the two, change the load step and
   `divbast-invidious` where the companion needs it, then `KNOWN`.
   `deno install --frozen` fetches the modules into `/app/companion/.deno`,
   each held to `deno.lock`, but for some `.d.ts` files of esm.sh, which the
@@ -134,7 +135,8 @@ attestation of the carrier. A step that needs no network has none:
   packages upstream stopped using. The build fails when a list is empty, and
   when a module is in the cache and not in the SBOM. Some advisories know a
   package by its npm name alone, and others by its CPE alone: `ON_NPM` in
-  `sbom.py` gives those that need both
+  `sbom.py` gives those that need both. An address at esm.sh or jsDelivr in
+  a form `sbom.py` does not know fails the build: teach `address()` to read it
 - **`closure`** downloads `apt.toml`'s `closure` stage with ci's
   `apt-locked`, at the builds and sha256s `apt.lock.json` locks, and
   unpacks each `.deb` with its `status.d` entry and md5sums. The runtime
