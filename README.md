@@ -60,6 +60,15 @@ keep the container's log private.
 The companion may read its own folder and its cache, and no other file, since
 it runs code that comes from YouTube. Upstream's image lets it read every file.
 
+## Upstream's known faults
+
+- **One very large answer stops the companion.** It keeps what YouTube says of
+  a video for an hour, and ends when that is over 64 KiB after compression:
+  Invidious then says "Video unavailable" for that video, and may say it for
+  others until the companion is back. The image starts the companion again by
+  itself, after a second at first, but it ends again each time that video is
+  asked for. Seen at the companion's commit `2476628`, in upstream's image too.
+
 ## Base
 
 The image is Docker Hardened Images' (DHI's) `static` image with glibc, on
