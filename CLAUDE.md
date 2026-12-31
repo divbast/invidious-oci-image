@@ -193,9 +193,13 @@ and what makes it healthy. What `supervise` does is tested there, not here.
   It runs code that YouTube sends, as the user Invidious runs as, so it must
   never be able to read `/config`, `/proc` or `/app/invidious`. The
   Containerfile's load step uses the same options: change both together
-- **What it sends to YouTube must stay what upstream's image sends.** After a
-  change to its options or its environment, compare the two against a server
-  that stands in for YouTube, in containers with no network
+- **What it sends to YouTube must stay what upstream's image sends**, so its
+  variables stay upstream's too. `docker image inspect` lists those of
+  upstream's image, and `/proc/<pid>/environ` those the companion has here.
+  Only `THC_` and `TINI_` ones are to be missing, which are for two programs
+  this image does not have, and only those in `Load` are to be added
+- **Start the image on no network, or on an internal one**, whatever the test:
+  the companion asks YouTube as soon as it starts with a way out
 - **PID 1's own lines hold no secret**, and neither does a command line. The
   companion prints its whole configuration when it starts, its key and
   cookies included, as upstream's does
@@ -212,8 +216,10 @@ file into one environment for each program, and nothing else reaches them.
 
 - **Neither program gets the other's settings.** The companion runs code that
   YouTube sends, so it gets the names in `SETTINGS`, the time zone, the proxy
-  variables, Deno's own two for certificates, and what the image sets. All
-  else goes to Invidious alone
+  variables, Deno's own two for certificates, and what the image sets. It also
+  gets `PATH`, `HOME`, `HOSTNAME` and `SSL_CERT_FILE`, only because it has them
+  in upstream's image: Deno does not read the last. All else goes to Invidious
+  alone
 - **No error, note or test output holds a value**: name the variable instead
 - **Invidious reads each `INVIDIOUS_` variable as YAML.** A bare `::` is a
   mapping there, so it is passed on in quotes

@@ -64,10 +64,16 @@ var refused = map[string]string{
 }
 
 var (
-	// shared holds the variables both programs get, in capitals or not.
-	shared = []string{"TZ", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"}
+	// shared holds the variables both programs get, in capitals or not. The
+	// last four are the engine's and the base image's. The companion has no
+	// use for them, but has them in upstream's image, and is to differ from
+	// that one in nothing it need not.
+	shared = []string{
+		"TZ", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+		"PATH", "HOME", "HOSTNAME", "SSL_CERT_FILE",
+	}
 	// certificates holds Deno's own variables for the authorities it trusts.
-	// It does not read SSL_CERT_FILE, which is for Invidious.
+	// It does not read SSL_CERT_FILE.
 	certificates = []string{"DENO_CERT", "DENO_TLS_CA_STORE"}
 )
 

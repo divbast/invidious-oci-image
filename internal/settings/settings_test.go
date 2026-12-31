@@ -181,9 +181,14 @@ func TestLoad(t *testing.T) {
 			companion: []string{"TZ=UTC", "HTTP_PROXY=b", "HTTPS_PROXY=c", "NO_PROXY=d", "ALL_PROXY=h", "http_proxy=e", "https_proxy=f", "no_proxy=g"},
 		},
 
-		"certificates": {
-			env:       []string{"SSL_CERT_FILE=/a", "DENO_CERT=/b", "DENO_TLS_CA_STORE=system"},
-			invidious: []string{"SSL_CERT_FILE=/a"},
+		"what the engine and the base image set": {
+			env:       []string{"PATH=/a", "HOME=/b", "HOSTNAME=c", "SSL_CERT_FILE=/d"},
+			invidious: []string{"PATH=/a", "HOME=/b", "HOSTNAME=c", "SSL_CERT_FILE=/d"},
+			companion: []string{"PATH=/a", "HOME=/b", "HOSTNAME=c", "SSL_CERT_FILE=/d"},
+		},
+
+		"Deno's certificates": {
+			env:       []string{"DENO_CERT=/b", "DENO_TLS_CA_STORE=system"},
 			companion: []string{"DENO_CERT=/b", "DENO_TLS_CA_STORE=system"},
 		},
 
