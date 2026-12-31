@@ -5,7 +5,6 @@ package settings
 
 import (
 	"bytes"
-	"cmp"
 	_ "embed"
 	"maps"
 	"os"
@@ -212,7 +211,7 @@ func TestLoad(t *testing.T) {
 		"cookies on two lines":             {env: []string{"YOUTUBE_SESSION_COOKIES_FILE=" + file(t, secret+"\n"+secret)}, refused: "YOUTUBE_SESSION_COOKIES_FILE"},
 		"a list over lines from a file":    {env: []string{"INVIDIOUS_ADMINS_FILE=" + file(t, "- a\n- b\n")}, invidious: []string{"INVIDIOUS_ADMINS=- a\n- b"}},
 
-		"no planned restarts":  {env: []string{"RESTART_INTERVAL=0"}, interval: -1},
+		"no planned restarts":  {env: []string{"RESTART_INTERVAL=0"}},
 		"restarts by the half": {env: []string{"RESTART_INTERVAL=12h"}, interval: 12 * time.Hour},
 		"a time before now":    {env: []string{"RESTART_INTERVAL=-1h"}, refused: "RESTART_INTERVAL"},
 		"no time at all":       {env: []string{"RESTART_INTERVAL=" + secret}, refused: "RESTART_INTERVAL"},
@@ -246,8 +245,8 @@ func TestLoad(t *testing.T) {
 			if !slices.Equal(got.Companion, wantCompanion) {
 				t.Errorf("the companion gets\n%q, want\n%q", got.Companion, wantCompanion)
 			}
-			if want := max(0, cmp.Or(tt.interval, 24*time.Hour)); got.RestartInterval != want {
-				t.Errorf("RestartInterval = %v, want %v", got.RestartInterval, want)
+			if got.RestartInterval != tt.interval {
+				t.Errorf("RestartInterval = %v, want %v", got.RestartInterval, tt.interval)
 			}
 			if !slices.EqualFunc(got.Notes, tt.notes, strings.Contains) {
 				t.Errorf("Notes = %q, want one with each of %q", got.Notes, tt.notes)

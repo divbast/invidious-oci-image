@@ -14,10 +14,11 @@
 // serve wants a volume at /config, and writes a starting config.yml there
 // when it holds none. It works out the settings of each program, starts
 // both, and starts either one again when it ends, after a wait that grows
-// from a second to a minute. Every RESTART_INTERVAL it restarts Invidious,
-// and not the companion. Each program's state is in a file under /tmp, for
-// health. A SIGTERM or SIGINT stops both. When Invidious is set to use
-// another companion, the image's own does not run.
+// from a second to a minute. When RESTART_INTERVAL is set, and not to 0, it
+// restarts Invidious that often, and never the companion. Each program's
+// state is in a file under /tmp, for health. A SIGTERM or SIGINT stops both.
+// When Invidious is set to use another companion, the image's own does not
+// run.
 //
 // health prints nothing when each program answers, or is in a planned
 // restart that began less than 2 minutes ago, and one line for each that

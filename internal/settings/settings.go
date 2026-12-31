@@ -102,7 +102,7 @@ func Load(environ, companionNames []string, configFile string, random io.Reader)
 	if err != nil {
 		return Settings{}, err
 	}
-	s := Settings{RestartInterval: 24 * time.Hour}
+	var s Settings
 	if text := env[interval]; text != "" {
 		if s.RestartInterval, err = time.ParseDuration(text); err != nil || s.RestartInterval < 0 {
 			return Settings{}, errors.New(interval + " must be a time such as 12h or 90m, or 0 for no planned restarts")

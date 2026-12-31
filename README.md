@@ -248,7 +248,7 @@ read-only root.
 | `INVIDIOUS_DATABASE_URL_FILE` or `INVIDIOUS_DATABASE_URL` | The database's address. Required, unless `config.yml` has it |
 | `INVIDIOUS_<NAME>` | Any setting of [Invidious' own](https://github.com/iv-org/invidious/blob/master/config/config.example.yml) that stands at the start of a line there, in capitals |
 | `INVIDIOUS_<NAME>_FILE` | A file that holds the setting |
-| `RESTART_INTERVAL` | The time between [planned restarts](#restarts-and-health), such as `12h`. `24h` if not set, and `0` for none |
+| `RESTART_INTERVAL` | How often to [restart Invidious](#restarts-and-health), such as `24h`. If not set, or `0`, the image does not do so |
 | `YOUTUBE_SESSION_COOKIES`, `YOUTUBE_SESSION_COOKIES_FILE` | The cookies of a YouTube account, for the companion. **They appear in the log in plain text** |
 | `PROXY`, `PROXY_FILE` | A proxy for what the companion asks YouTube. **It appears in the log in plain text**, with its password. Invidious' own requests need `INVIDIOUS_HTTP_PROXY` |
 | the companion's other settings | [By variable](https://github.com/iv-org/invidious-companion/wiki/Environment-variables) alone, not by its TOML file |
@@ -321,11 +321,10 @@ image's own, so with host networking yours needs another port.
 - **When one of the two programs ends**, it is started again, after a second at
   first and up to a minute when it keeps ending. The other goes on. So Invidious
   may start before its database: it is tried again until the database answers.
-- **Every 24 hours** the image restarts Invidious, because upstream asks for a
-  restart of it at least once a day. A video that is playing may stop then.
-  `RESTART_INTERVAL` sets another time, and with `0` Invidious is started again
-  only when it ends. The companion has no planned restart: that would lose the
-  token it got from YouTube, and videos may fail until it has a new one.
+- **Upstream says that Invidious must be restarted at least once a day. The image
+  does not do this by itself.** `RESTART_INTERVAL=24h` turns it on. A video that
+  is playing may stop then. Only Invidious is restarted: the companion would lose
+  the token it got from YouTube, and videos may fail until it has a new one.
 - **The health check asks both programs**, and prints one line for each that is
   down. **It does not see a database that goes away** while Invidious runs: the
   pages then show an error, and the container stays healthy.

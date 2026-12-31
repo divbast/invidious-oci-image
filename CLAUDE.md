@@ -179,15 +179,17 @@ Invidious is reported to upstream, and fixed there.
 mounted at `/config`. It writes a starting `config.yml` where there is none,
 works out the settings, and hands both programs to divbast/ci's `supervise`,
 which starts them, starts one again that ends, restarts Invidious every
-`RESTART_INTERVAL`, and stops them. `internal/run` says how each program runs,
-and what makes it healthy. What `supervise` does is tested there, not here.
+`RESTART_INTERVAL` when that is set, and stops them. `internal/run` says how
+each program runs, and what makes it healthy. What `supervise` does is tested
+there, not here.
 
 - **A program that ends does not end the container.** Without its database
   Invidious exits at once and is started again, after 1 second at first and
   up to a minute, while the companion goes on. `health` fails meanwhile, and
   names it
-- **The companion has no planned restart.** Upstream asks for one of
-  Invidious alone. The companion keeps the token YouTube gave it, which videos
+- **There is no planned restart unless the operator asks for it**, by
+  `RESTART_INTERVAL`, and then of Invidious alone, as upstream advises. The
+  companion never has one. It keeps the token YouTube gave it, which videos
   need, in memory only, and YouTube may take long to give a new one, or refuse
 - **The companion's options are upstream's**, those of its compile task, but
   for the files it may read and write: its own folder and `/tmp/youtubei.js`.
