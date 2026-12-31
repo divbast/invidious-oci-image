@@ -527,10 +527,20 @@ LABEL org.opencontainers.image.source="https://github.com/divbast/invidious-oci-
     io.github.divbast.scan.sboms.advisory="/usr/local/share/divbast/companion.cdx.json"
 
 EXPOSE 3000
+# The image needs one tmpfs, at /tmp, of 256 MiB:
+#   --tmpfs /tmp:size=256m,noexec,nosuid,nodev
+# The companion keeps there, for an hour, what YouTube said of each video, up
+# to 64 KiB each. That fills 64 MiB with some 1,000 videos an hour, and 256
+# with some 4,000. Once /tmp is full, the companion ends at each new video,
+# and PID 1 cannot write the state health reads. It takes memory only as it
+# fills.
+#
 # Exec form: the shell form would need /bin/sh, which the image does not
 # have. health gives each of the two programs 4 s to answer, one after the
 # other, under the 10 s timeout. Podman reads no HEALTHCHECK from an image
 # published as an OCI index: its users pass the same array as --health-cmd.
+# Both programs answer within a second or two of their start, and within three
+# on a quarter of a CPU.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD ["/usr/local/bin/divbast-invidious", "health"]
 USER 65532:65532
