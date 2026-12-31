@@ -89,9 +89,11 @@ func TestLoad(t *testing.T) {
 	}
 	const (
 		notStarted = "this image's own is not started"
+		setToNone  = "set to use no companion"
+		notUsed    = "public_url"
 		savesLost  = "preferences page are lost"
 	)
-	text, broken := file(t, secret+"\r\n\n"), file(t, secret+"\x00")
+	text := file(t, secret+"\r\n\n")
 	another, saved := file(t, otherList), file(t, adminSave)
 	for name, tt := range map[string]struct {
 		env    []string // the container's environment
@@ -124,9 +126,19 @@ func TestLoad(t *testing.T) {
 			config:    adminSave,
 			invidious: []string{"INVIDIOUS_INVIDIOUS_COMPANION=[]"},
 			other:     true,
-			notes:     []string{notStarted},
+			notes:     []string{setToNone},
 		},
-		"the image's own companion by variable": {env: []string{`INVIDIOUS_INVIDIOUS_COMPANION=[{private_url: "http://127.0.0.1:8282/companion"}]`}, config: otherList},
+		"the image's own companion by variable":       {env: []string{`INVIDIOUS_INVIDIOUS_COMPANION=[{"private_url":"http://localhost:8282/companion"}]`}, config: otherList},
+		"the image's own by variable, with a comment": {env: []string{"INVIDIOUS_INVIDIOUS_COMPANION=# - private_url: http://c\n- private_url: http://localhost:8282/companion"}},
+		"the image's own at a public address": {
+			config: "invidious_companion:\n- private_url: http://localhost:8282/companion\n  public_url: http://" + secret + "\n",
+			notes:  []string{notUsed},
+		},
+		"the image's own and another": {
+			env:     []string{"INVIDIOUS_INVIDIOUS_COMPANION=[{private_url: http://127.0.0.1:8282/companion}, {private_url: http://" + secret + "}]"},
+			refused: "INVIDIOUS_INVIDIOUS_COMPANION",
+		},
+		"the key where it is not read": {config: "a:\n  invidious_companion: " + secret + "\n", notes: []string{"mentions invidious_companion"}},
 		"another companion in INVIDIOUS_CONFIG": {
 			env:       []string{"INVIDIOUS_CONFIG=" + otherList},
 			invidious: []string{"INVIDIOUS_CONFIG=" + otherList},
@@ -156,6 +168,7 @@ func TestLoad(t *testing.T) {
 		"a file that is not there":     {env: []string{"INVIDIOUS_CONFIG_FILE=/none/" + secret}, refused: "INVIDIOUS_CONFIG_FILE"},
 
 		"INVIDIOUS_PORT":           {env: []string{"INVIDIOUS_PORT=" + secret}, refused: "INVIDIOUS_PORT"},
+		"a port from Kubernetes":   {env: []string{"INVIDIOUS_PORT=tcp://" + secret}, refused: "enableServiceLinks"},
 		"INVIDIOUS_SOCKET_BINDING": {env: []string{"INVIDIOUS_SOCKET_BINDING=" + secret}, refused: "INVIDIOUS_SOCKET_BINDING"},
 		"every address":            {env: []string{"INVIDIOUS_HOST_BINDING=0.0.0.0"}},
 		// Invidious reads the variable as YAML, where a bare :: is a mapping
@@ -169,9 +182,15 @@ func TestLoad(t *testing.T) {
 			companion: []string{"SERVER_VERIFY_REQUESTS=true"},
 		},
 		"settings for both": {
-			env:       []string{"TZ=UTC", "SSL_CERT_FILE=/a", "HTTP_PROXY=b", "HTTPS_PROXY=c", "NO_PROXY=d", "ALL_PROXY=h", "http_proxy=e", "https_proxy=f", "no_proxy=g"},
-			invidious: []string{"TZ=UTC", "SSL_CERT_FILE=/a", "HTTP_PROXY=b", "HTTPS_PROXY=c", "NO_PROXY=d", "ALL_PROXY=h", "http_proxy=e", "https_proxy=f", "no_proxy=g"},
-			companion: []string{"TZ=UTC", "SSL_CERT_FILE=/a", "HTTP_PROXY=b", "HTTPS_PROXY=c", "NO_PROXY=d", "ALL_PROXY=h", "http_proxy=e", "https_proxy=f", "no_proxy=g"},
+			env:       []string{"TZ=UTC", "HTTP_PROXY=b", "HTTPS_PROXY=c", "NO_PROXY=d", "ALL_PROXY=h", "http_proxy=e", "https_proxy=f", "no_proxy=g"},
+			invidious: []string{"TZ=UTC", "HTTP_PROXY=b", "HTTPS_PROXY=c", "NO_PROXY=d", "ALL_PROXY=h", "http_proxy=e", "https_proxy=f", "no_proxy=g"},
+			companion: []string{"TZ=UTC", "HTTP_PROXY=b", "HTTPS_PROXY=c", "NO_PROXY=d", "ALL_PROXY=h", "http_proxy=e", "https_proxy=f", "no_proxy=g"},
+		},
+
+		"certificates": {
+			env:       []string{"SSL_CERT_FILE=/a", "DENO_CERT=/b", "DENO_TLS_CA_STORE=system"},
+			invidious: []string{"SSL_CERT_FILE=/a"},
+			companion: []string{"DENO_CERT=/b", "DENO_TLS_CA_STORE=system"},
 		},
 
 		"settings from files": {
@@ -186,9 +205,13 @@ func TestLoad(t *testing.T) {
 		},
 		"a variable and no name of a file": {env: []string{"PROXY=" + secret, "PROXY_FILE="}, companion: []string{"PROXY=" + secret}},
 		"a variable and its file":          {env: []string{"PROXY=" + secret, "PROXY_FILE=" + text}, refused: "PROXY_FILE"},
-		"a file of a setting refused":      {env: []string{"INVIDIOUS_PORT_FILE=" + text}, refused: "INVIDIOUS_PORT"},
 		"a setting's file that is missing": {env: []string{"INVIDIOUS_HMAC_KEY_FILE=/none/" + secret}, refused: "INVIDIOUS_HMAC_KEY_FILE"},
-		"a setting's file with a null":     {env: []string{"INVIDIOUS_HMAC_KEY_FILE=" + broken}, refused: "INVIDIOUS_HMAC_KEY_FILE"},
+		"a setting's file with a null":     {env: []string{"INVIDIOUS_HMAC_KEY_FILE=" + file(t, secret+"\x00")}, refused: "INVIDIOUS_HMAC_KEY_FILE"},
+		"a setting's file not in UTF-8":    {env: []string{"INVIDIOUS_HMAC_KEY_FILE=" + file(t, secret+"\xff")}, refused: "INVIDIOUS_HMAC_KEY_FILE"},
+		"a setting's file that is empty":   {env: []string{"INVIDIOUS_HMAC_KEY_FILE=" + file(t, "\n")}, refused: "INVIDIOUS_HMAC_KEY_FILE"},
+		"a setting's file that is huge":    {env: []string{"INVIDIOUS_HMAC_KEY_FILE=" + file(t, strings.Repeat(secret, 1<<15))}, refused: "INVIDIOUS_HMAC_KEY_FILE"},
+		"cookies on two lines":             {env: []string{"YOUTUBE_SESSION_COOKIES_FILE=" + file(t, secret+"\n"+secret)}, refused: "YOUTUBE_SESSION_COOKIES_FILE"},
+		"a list over lines from a file":    {env: []string{"INVIDIOUS_ADMINS_FILE=" + file(t, "- a\n- b\n")}, invidious: []string{"INVIDIOUS_ADMINS=- a\n- b"}},
 
 		"no planned restarts":  {env: []string{"RESTART_INTERVAL=0"}, interval: -1},
 		"restarts by the half": {env: []string{"RESTART_INTERVAL=12h"}, interval: 12 * time.Hour},
@@ -234,12 +257,14 @@ func TestLoad(t *testing.T) {
 	}
 }
 
-// Each refused name has a reason of its own, and an error that names it.
+// The image sets these itself, so each is refused by its name, and so is the
+// name of a file for it.
 func TestRefusedNames(t *testing.T) {
 	t.Parallel()
 	for _, name := range []string{
 		"HOST", "PORT", "SERVER_BASE_PATH", "CACHE_DIRECTORY", "SERVER_SECRET_KEY",
 		"SERVER_USE_UNIX_SOCKET", "SERVER_UNIX_SOCKET_PATH", "CONFIG_FILE",
+		"HOST_FILE", "SERVER_SECRET_KEY_FILE", "INVIDIOUS_PORT_FILE",
 	} {
 		_, err := Load([]string{name + "=" + secret}, companionNames, file(t, ""), random())
 		if err == nil || !strings.HasPrefix(err.Error(), name+" ") || strings.Contains(err.Error(), secret) {
@@ -268,54 +293,101 @@ func TestSavesAreRead(t *testing.T) {
 	}
 }
 
-// Which list Invidious reads in a config file. Each text was given to
+// Which companions the text of a config file names. Each text was given to
 // Invidious itself, which said whether it saw a list there.
 func TestListIn(t *testing.T) {
 	t.Parallel()
-	const item = "- private_url: http://c\n"
-	save := strings.SplitAfter(adminSave, "\n")
-	own := strings.Join(save[slices.Index(save, "invidious_companion:\n"):][:4], "")
+	const (
+		item = "- private_url: http://c\n"
+		own  = "- private_url: http://localhost:8282/companion\n"
+		key  = "invidious_companion:\n"
+		// unread is a text that mentions the key where Invidious may not read it
+		unread uses = -1
+	)
 	for name, tt := range map[string]struct {
 		text string
-		want list
+		want uses
 	}{
-		"key alone":                  {"invidious_companion_key: a\n", none},
-		"comment":                    {"a: b\n#invidious_companion:\n#" + item, none},
-		"comment after a value":      {"a: b # invidious_companion: [c]\n", none},
-		"in a text":                  {"banner: |\n  invidious_companion:\n    " + item, none},
-		"in another setting":         {"a:\n  invidious_companion:\n    " + item, none},
-		"empty":                      {"a: b\ninvidious_companion: [ ] # none\n", none},
-		"empty on the next line":     {"invidious_companion:\n  []\n", none},
-		"null":                       {"invidious_companion: ~\na: b\n", none},
-		"no value":                   {"invidious_companion:\na: b\n", none},
-		"empty, closed at the start": {"invidious_companion: [\n]\na: b\n", none},
-		"the last of two is empty":   {"invidious_companion:\n" + item + "invidious_companion: []\n", none},
-		"after the document":         {"---\na: b\n---\ninvidious_companion:\n" + item, none},
-		"JSON, empty":                {`{"a":"b","invidious_companion": []}`, none},
-		"plain":                      {"a: b\ninvidious_companion:\n" + item, other},
-		"quoted":                     {"\"invidious_companion\":\n" + item, other},
-		"quoted once":                {"'invidious_companion' :\n" + item, other},
-		"every line indented":        {"# c\n  a: b\n  invidious_companion:\n    " + item, other},
-		"after a comment":            {"invidious_companion: # c\n\n  # d\n  " + item, other},
-		"in brackets":                {"invidious_companion: [{private_url: http://c}]\n", other},
-		"in brackets at the start":   {"invidious_companion: [\n{private_url: c}\n]\na: b\n", other},
-		"the last of two has one":    {"invidious_companion: []\ninvidious_companion:\n" + item, other},
-		"after the start mark":       {"%YAML 1.1\n--- # c\ninvidious_companion:\n" + item + "---\na: b\n", other},
-		"after a byte order mark":    {"\ufeffinvidious_companion:\n" + item, other},
-		"Windows line ends":          {"a: b\r\ninvidious_companion:\r\n- private_url: http://c\r\n", other},
-		"long form of a key":         {"? invidious_companion\n: " + item, other},
-		"merged from another":        {"a: &a\n  invidious_companion:\n    " + item + "<<: *a\n", other},
-		"JSON":                       {`{"a":"b # c","invidious_companion":[{"private_url":"http://c"}]}`, other},
-		"brackets over lines":        {"--- {a: b, # c\n# invidious_companion: []\ninvidious_companion: [{private_url: c}]}", other},
-		"own":                        {own, image},
-		"own, edited since":          {"\n# c\n" + strings.ReplaceAll(own, "\n", " # d\r\n\n") + "# e\na: b\n", image},
-		"own, and another setting":   {own + "a:\n  {b: c}\n", image},
-		"own and one more":           {own + item, other},
-		"own at another public URL":  {strings.Replace(own, "/companion\n  builtin_proxy: true", "http://c\n  builtin_proxy: false", 1), other},
-		"own, then another in a key": {own + "invidious_companion:\n" + item, other},
+		"key alone":                {"invidious_companion_key: a\n", none},
+		"comment":                  {"a: b\n#invidious_companion:\n#" + item, none},
+		"comment after a value":    {"a: b # invidious_companion: [c]\n", none},
+		"empty":                    {"a: b\ninvidious_companion: [ ] # none\n", none},
+		"empty on the next line":   {"invidious_companion:\n  []\n", none},
+		"empty, closed lower down": {"invidious_companion: [\n]\na: b\n", none},
+		"null":                     {"invidious_companion: ~\na: b\n", none},
+		"no value":                 {"invidious_companion:\na: b\n", none},
+		"the last of two is empty": {key + item + "invidious_companion: []\n", none},
+		"after the document":       {"---\na: b\n---\n" + key + item, none},
+		"JSON, key alone":          {`{"a":"b","invidious_companion_key":"c"}`, none},
+		"in a text":                {"banner: |\n  invidious_companion:\n    " + item, unread},
+		"in another setting":       {"a:\n  invidious_companion:\n    " + item, unread},
+		"in another in brackets":   {"a:\n  {invidious_companion: [c]}\n", unread},
+		"old Mac line ends":        {"a: b\r" + "invidious_companion:\r- private_url: http://c\r", other},
+		"plain":                    {"a: b\n" + key + item, other},
+		"quoted":                   {"\"invidious_companion\":\n" + item, other},
+		"quoted once":              {"'invidious_companion' :\n" + item, other},
+		"every line indented":      {"# c\n  a: b\n  invidious_companion:\n    " + item, other},
+		"after a comment":          {"invidious_companion: # c\n\n  # d\n  " + item, other},
+		"in brackets":              {"invidious_companion: [{private_url: http://c}]\n", other},
+		"in brackets lower down":   {"invidious_companion: [\n{private_url: http://c}\n]\na: b\n", other},
+		"the last of two has one":  {"invidious_companion: []\n" + key + item, other},
+		"after the start mark":     {"%YAML 1.1\n--- # c\n" + key + item + "---\na: b\n", other},
+		"after a byte order mark":  {"\ufeff" + key + item, other},
+		"Windows line ends":        {"a: b\r\ninvidious_companion:\r\n- private_url: http://c\r\n", other},
+		"long form of a key":       {"? invidious_companion\n: " + item, other},
+		"merged":                   {"a: &a\n  invidious_companion:\n    " + item + "<<: *a\n", other},
+		"merged, in quotes":        {"a: &a\n  invidious_companion:\n    " + item + "\"<<\": *a\n", other},
+		"JSON":                     {`{"a":"b # c","invidious_companion":[{"private_url":"http://c"}],"d":{"invidious_companion":[]}}`, other},
+		"JSON with a tag":          {"---\t!!map {invidious_companion: [{private_url: http://c}]}", other},
+		"brackets over lines":      {"--- {a: b, # c\n# invidious_companion: []\ninvidious_companion: [{private_url: http://c}]}", other},
+
+		"own":                    {"a: b\n" + key + own, image},
+		"own, saved by an admin": {adminSave, image},
+		"own, in the example of upstream": {
+			"#\n" + key + "  - private_url: \"http://localhost:8282/companion\"\n  # Uncomment for a reverse proxy\n  # public_url: \"http://localhost:8282/companion\"\n\n", image,
+		},
+		"own, with a field unknown here": {key + own + "  weight: 1\n", image},
+		"own, beside another setting":    {key + own + "a:\n  {b: c}\n", image},
+		"own, twice":                     {key + own + "- private_url: 'http://127.0.0.1:8282/companion/'\n", image},
+		"own, IPv6":                      {key + "- private_url: http://[::1]:8282/companion # c\n", image},
+		"own, in brackets":               {"invidious_companion: [private_url: http://127.0.0.1:8282/companion]\n", image},
+		"own, IPv6 in brackets":          {`invidious_companion: [{private_url: "http://[::1]:8282/companion"}]`, image},
+		"own, on the next line":          {key + "- private_url:\n    http://127.0.0.1:8282/companion\n", image},
+		"own, in JSON":                   {`{"a": "b # c", "invidious_companion":[{"private_url":"http:\/\/127.0.0.1:8282\/companion"}]}`, image},
+		"own and another":                {key + own + item, mixed},
+		"another port":                   {key + "- private_url: http://127.0.0.1:8283/companion\n", other},
+		"another path":                   {key + "- private_url: http://127.0.0.1:8282/\n", other},
+		"a longer path":                  {key + "- private_url: http://127.0.0.1:8282/companions\n", other},
+		"another scheme":                 {key + "- private_url: https://127.0.0.1:8282/companion\n", other},
+		"a longer host":                  {key + "- private_url: http://localhost.example.org:8282/companion\n", other},
+		"own as the public one alone":    {key + "- public_url: http://localhost:8282/companion\n", other},
 	} {
-		if got := listIn(tt.text); got != tt.want {
-			t.Errorf("%s: listIn() = %v, want %v", name, got, tt.want)
+		value, mentioned := listIn(tt.text)
+		got := usesOf(value)
+		if mentioned {
+			got = unread
+		}
+		if got != tt.want {
+			t.Errorf("%s: %q is %v, want %v", name, value, got, tt.want)
+		}
+	}
+}
+
+// A public_url of the operator's own is dropped with the list, and noted.
+func TestPublicURL(t *testing.T) {
+	t.Parallel()
+	const own = "- private_url: http://localhost:8282/companion\n"
+	for list, want := range map[string]bool{
+		own: false,
+		own + "  public_url: /companion\n  builtin_proxy: true": false,
+		own + "  public_url:\n  builtin_proxy: true":            false,
+		own + "  public_url: \"\"\n":                            false,
+		own + "  # public_url: https://a.example\n":             false,
+		own + "  public_url: https://a.example\n":               true,
+		`[{"public_url":"https://a.example"}]`:                  true,
+	} {
+		if got := hasPublicURL(list); got != want {
+			t.Errorf("hasPublicURL(%q) = %v, want %v", list, got, want)
 		}
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -40,6 +41,9 @@ const (
 	imageList = `[{private_url: "http://127.0.0.1:8282/companion"}]`
 	// keyLength is what Invidious and the companion both ask of the key.
 	keyLength = 16
+	// longest is the most the kernel takes in one variable, its name and the
+	// zero byte at its end included.
+	longest = 128 << 10
 	// letters is what the key may hold, since the companion takes no other.
 	letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
 )
@@ -59,8 +63,13 @@ var refused = map[string]string{
 	"CONFIG_FILE":              "the companion takes its settings from variables alone",
 }
 
-// shared holds the variables both programs get, in capitals or not.
-var shared = []string{"TZ", "SSL_CERT_FILE", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"}
+var (
+	// shared holds the variables both programs get, in capitals or not.
+	shared = []string{"TZ", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"}
+	// certificates holds Deno's own variables for the authorities it trusts.
+	// It does not read SSL_CERT_FILE, which is for Invidious.
+	certificates = []string{"DENO_CERT", "DENO_TLS_CA_STORE"}
+)
 
 // Settings is what the two programs run with.
 type Settings struct {
@@ -102,10 +111,10 @@ func Load(environ, companionNames []string, configFile string, random io.Reader)
 		case name == interval:
 		case slices.Contains(shared, strings.ToUpper(name)):
 			invidious[name], companion[name] = value, value
-		case strings.HasPrefix(name, "INVIDIOUS_") || !slices.Contains(companionNames, name):
-			invidious[name] = value
-		default:
+		case slices.Contains(certificates, name), slices.Contains(companionNames, name) && !strings.HasPrefix(name, "INVIDIOUS_"):
 			companion[name] = value
+		default:
+			invidious[name] = value
 		}
 	}
 
@@ -118,19 +127,21 @@ func Load(environ, companionNames []string, configFile string, random io.Reader)
 	default:
 		return Settings{}, errors.New(hostBinding + " must be 0.0.0.0 or ::, since the health check asks Invidious inside the container")
 	}
-	where, uses, err := inUse(env, configFile)
+	own, note, err := inUse(env, configFile)
 	if err != nil {
 		return Settings{}, err
 	}
-	if uses == other {
-		companion = nil
-		s.Notes = append(s.Notes, where+" says which companion Invidious uses, so this image's own is not started, and its settings do nothing")
-	} else {
+	if note != "" {
+		s.Notes = append(s.Notes, note)
+	}
+	if own {
 		key, err := pairKey(env[sharedKey], random)
 		if err != nil {
 			return Settings{}, err
 		}
 		invidious[companions], invidious[sharedKey], companion["SERVER_SECRET_KEY"] = imageList, key, key
+	} else {
+		companion = nil
 	}
 	if name := savesUnread(env, configFile); name != "" {
 		s.Notes = append(s.Notes, name+" is set, so settings saved on Invidious' own preferences page are lost at the next start")
@@ -147,6 +158,18 @@ func read(environ []string) (map[string]string, error) {
 	for _, variable := range environ {
 		name, value, _ := strings.Cut(variable, "=")
 		env[name] = value
+	}
+	for _, plain := range slices.Sorted(maps.Keys(refused)) {
+		for _, name := range []string{plain, plain + "_FILE"} {
+			if value := env[name]; value != "" {
+				hint := ""
+				if strings.HasPrefix(value, "tcp://") {
+					hint = ". Kubernetes sets it where a Service has the name invidious: give the pod enableServiceLinks: false"
+				}
+				return nil, fmt.Errorf("%s cannot be set: %s%s", name, refused[plain], hint)
+			}
+			delete(env, name)
+		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(env)) {
 		plain, found := strings.CutSuffix(name, "_FILE")
@@ -165,16 +188,22 @@ func read(environ []string) (map[string]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		if strings.Contains(text, "\x00") {
-			return nil, fmt.Errorf("the file that %s names has a zero byte in it: save it as plain text, in UTF-8", name)
+		text = strings.TrimRight(text, "\r\n")
+		wrong := ""
+		switch {
+		case text == "":
+			wrong = "is empty"
+		case len(plain)+len("=")+len(text) >= longest:
+			wrong = "is too long for a variable, which can hold 128 KiB"
+		case strings.Contains(text, "\x00") || !utf8.ValidString(text):
+			wrong = "is not plain text in UTF-8"
+		case !strings.HasPrefix(plain, "INVIDIOUS_") && strings.ContainsAny(text, "\r\n"):
+			wrong = "has more than one line"
 		}
-		env[plain] = strings.TrimRight(text, "\r\n")
-	}
-	for _, name := range slices.Sorted(maps.Keys(refused)) {
-		if env[name] != "" {
-			return nil, fmt.Errorf("%s cannot be set: %s", name, refused[name])
+		if wrong != "" {
+			return nil, fmt.Errorf("the file that %s names %s", name, wrong)
 		}
-		delete(env, name)
+		env[plain] = text
 	}
 	for _, name := range []string{configText, configName, companions, sharedKey} {
 		if env[name] == "" {
@@ -198,22 +227,46 @@ func readNamed(name, file string) (string, error) {
 	return string(text), nil
 }
 
-// inUse says which companion Invidious will use, and what says so: the
-// first of the places Invidious reads that is set.
-func inUse(env map[string]string, configFile string) (string, list, error) {
-	switch {
-	case env[companions] == imageList:
-		return companions, image, nil
-	case env[companions] != "":
-		return companions, other, nil
-	case env[configText] != "":
-		return configText, listIn(env[configText]), nil
-	case env[configName] != "":
-		named, err := readNamed(configName, inInvidious(env[configName]))
-		return "the file that " + configName + " names", listIn(named), err
+// inUse says whether Invidious uses the image's own companion, by the first
+// of the places Invidious reads that is set, and gives a line for the log
+// where an operator may not expect that.
+func inUse(env map[string]string, configFile string) (own bool, note string, err error) {
+	where, value, mentioned := companions, env[companions], false
+	if value == "" {
+		var text string
+		if where, text, err = configOf(env, configFile); err != nil {
+			return false, "", err
+		}
+		value, mentioned = listIn(text)
 	}
-	text, err := os.ReadFile(configFile) //nolint:gosec // G304: the image's own config file
-	return configFile, listIn(string(text)), err
+	const off = ", so this image's own is not started, and its settings do nothing"
+	switch in := usesOf(value); {
+	case in == mixed:
+		return false, "", errors.New(where + " names this image's own companion, at port 8282 of the container itself, together with others: name either that one or the others")
+	case in == other:
+		return false, where + " says which companion Invidious uses" + off, nil
+	case in == none && where == companions:
+		return false, where + " is set to use no companion" + off, nil
+	case mentioned:
+		return true, where + " mentions invidious_companion, but not as a setting this image can read, so Invidious uses this image's own companion", nil
+	case hasPublicURL(value):
+		return true, where + " gives this image's own companion a public_url, which is not used: Invidious passes on what is for the companion", nil
+	}
+	return true, "", nil
+}
+
+// configOf returns the text of the configuration Invidious reads, and where
+// it is.
+func configOf(env map[string]string, configFile string) (where, text string, err error) {
+	switch {
+	case env[configText] != "":
+		return configText, env[configText], nil
+	case env[configName] != "":
+		text, err = readNamed(configName, inInvidious(env[configName]))
+		return "the file that " + configName + " names", text, err
+	}
+	b, err := os.ReadFile(configFile) //nolint:gosec // G304: the image's own config file
+	return configFile, string(b), err
 }
 
 // savesUnread returns the variable that has Invidious read its settings
@@ -282,7 +335,9 @@ func environment(env map[string]string) []string {
 
 // WriteStarting writes the config file of a first start to path, for
 // Invidious alone to read, unless something is there: that is the
-// operator's, and is not touched. sourceURL is where the source of this
+// operator's, and is not touched. Two containers that start for the first
+// time at once, on one volume, can both write it, and the later one's stays:
+// the image is made for a volume of its own. sourceURL is where the source of this
 // image is, which Invidious links to at the foot of its pages.
 func WriteStarting(path, sourceURL string, random io.Reader) (written bool, err error) {
 	if _, err = os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {

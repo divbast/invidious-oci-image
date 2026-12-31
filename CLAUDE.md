@@ -183,21 +183,21 @@ file into one environment for each program. `serve` is to call it, and does
 not exist yet.
 
 - **Neither program gets the other's settings.** The companion runs code that
-  YouTube sends, so it gets the names in `SETTINGS`, the time zone, the
-  proxy and certificate variables, and what the image sets. All else goes to
-  Invidious alone
+  YouTube sends, so it gets the names in `SETTINGS`, the time zone, the proxy
+  variables, Deno's own two for certificates, and what the image sets. All
+  else goes to Invidious alone
 - **No error, note or test output holds a value**: name the variable instead
 - **Invidious reads each `INVIDIOUS_` variable as YAML.** A bare `::` is a
   mapping there, so it is passed on in quotes
-- **Another companion wins.** When the variable, `INVIDIOUS_CONFIG` or the
-  config file names one, the image's own does not run. There is no YAML
-  parser: `list.go` looks for the one key. An admin who saves the preferences
-  page has Invidious write its whole configuration to the file, the image's
-  own list included, and that list must not count as another. So its lines
-  are in `list.go`, and `testdata/admin-save.yml` is such a file, written by
-  Invidious itself. When upstream changes how it writes the list, save the
-  page again on the new version, put the file there, and make `saved` in
-  `list.go` the new lines
+- **Another companion wins, and the image's own is known by its address.**
+  When the variable, `INVIDIOUS_CONFIG` or the config file names a companion
+  that is not at port 8282 of the container itself, the image's own does not
+  run. How the list is written, and what other fields it has, does not
+  matter, so a field upstream adds needs no edit here. There is no YAML
+  parser: `list.go` looks for the one key, and a list that names both kinds
+  is refused. `testdata/admin-save.yml` is a file Invidious itself wrote when
+  an admin saved the preferences page: it writes its whole configuration,
+  the image's own companion included
 
 ## Where the shared parts live
 
