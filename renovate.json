@@ -16,11 +16,48 @@
     },
     {
       "customType": "regex",
+      "description": "ARG COMPANION_COMMIT, the commit of the companion's master branch, by the same rule. The build reads the version of Deno from the companion's own Dockerfile at that commit, so Deno moves with it, and has no pin here.",
+      "managerFilePatterns": ["/^Containerfile$/"],
+      "matchStrings": ["ARG COMPANION_COMMIT=(?<currentDigest>[0-9a-f]{40})\\n"],
+      "depNameTemplate": "iv-org/invidious-companion",
+      "packageNameTemplate": "https://github.com/iv-org/invidious-companion",
+      "currentValueTemplate": "master",
+      "datasourceTemplate": "git-refs"
+    },
+    {
+      "customType": "regex",
       "description": "ARG CRYSTAL_X86_64 and ARG CRYSTAL_AARCH64, each the version of Crystal's release and the SHA-256 of its archive for one architecture. Crystal publishes no file of checksums. github-release-attachments finds the release's archive whose SHA-256 is the pinned one, then downloads the archive of the same name from the new release and hashes it, so no checksum is set by hand. Both are the same dependency, so one pull request moves both.",
       "managerFilePatterns": ["/^Containerfile$/"],
       "matchStrings": ["ARG CRYSTAL_(?:X86_64|AARCH64)=(?<currentValue>[0-9.]+)@(?<currentDigest>[0-9a-f]{64})\\n"],
       "depNameTemplate": "crystal-lang/crystal",
       "datasourceTemplate": "github-release-attachments"
+    },
+    {
+      "customType": "regex",
+      "description": "The major version of PostgreSQL in the README's examples. It moves in one pull request with the image the suite runs, in test/acceptance/testdata/images.Dockerfile, so the README never names a major the suite has not run.",
+      "managerFilePatterns": ["/^README\\.md$/"],
+      "matchStrings": ["(?<depName>ghcr\\.io/divbast/postgres):(?<currentValue>\\d+)\\s"],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "description": "python-version in ty.toml, the minor version of the Containerfile's DHI Python, which runs build/'s Python. It reads the same tags as that image, so a new minor moves both in one pull request.",
+      "managerFilePatterns": ["/^ty\\.toml$/"],
+      "matchStrings": ["\\npython-version = \"(?<currentValue>3\\.\\d+)\""],
+      "depNameTemplate": "dhi.io/python",
+      "datasourceTemplate": "docker",
+      "extractVersionTemplate": "^(?<version>3\\.\\d+)\\.\\d+-debian13-dev$"
+    },
+    {
+      "customType": "regex",
+      "description": "The same in ruff.toml's target-version, which has no dot, as in py315.",
+      "managerFilePatterns": ["/^ruff\\.toml$/"],
+      "matchStrings": ["\\ntarget-version = \"py3(?<minor>\\d+)\""],
+      "depNameTemplate": "dhi.io/python",
+      "currentValueTemplate": "3.{{{minor}}}",
+      "datasourceTemplate": "docker",
+      "extractVersionTemplate": "^(?<version>3\\.\\d+)\\.\\d+-debian13-dev$",
+      "autoReplaceStringTemplate": "\ntarget-version = \"py{{{replace '\\.' '' newValue}}}\""
     }
   ],
   "packageRules": [
@@ -37,9 +74,22 @@
       }
     },
     {
+      "description": "The companion's master branch: each new commit on it merges once every check passes. The build fails, and the pull request turns red, when upstream compiles the companion with options this image does not know.",
+      "matchDepNames": ["iv-org/invidious-companion"],
+      "labels": ["companion"],
+      "commitMessagePrefix": "companion:"
+    },
+    {
       "description": "Crystal's releases merge once every check passes: a compiler that cannot build Invidious fails the build.",
       "matchDepNames": ["crystal-lang/crystal"],
       "labels": ["crystal"],
+      "commitMessagePrefix": "build:"
+    },
+    {
+      "description": "The README's PostgreSQL and the linters' Python are versions, and not image references, so there is no place for a digest, which config:best-practices asks for on every image.",
+      "matchManagers": ["custom.regex"],
+      "matchFileNames": ["README.md", "ruff.toml", "ty.toml"],
+      "pinDigests": false,
       "commitMessagePrefix": "build:"
     },
     {

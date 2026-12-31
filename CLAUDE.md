@@ -283,7 +283,10 @@ when it is gone.
   `ghcr.io/divbast/resvg`
 - **divbast/renovate-config**, the presets `renovate.json` extends: its
   managers read `apt.toml`'s roots, images and index date, and its rule
-  regenerates `apt.lock.json` in the same pull request
+  regenerates `apt.lock.json` in the same pull request. `renovate.json` itself
+  has a manager for each pin no preset reads: the two commits, Crystal, the
+  README's PostgreSQL, and the Python in `ruff.toml` and `ty.toml`. A new pin
+  needs one too
 - **divbast/infra**, the repository's settings, rulesets, `renovate`
   environment, `INVIDIOUS_AUTOMERGE`, and the DHI login
 
