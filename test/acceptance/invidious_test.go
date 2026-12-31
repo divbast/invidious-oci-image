@@ -146,7 +146,13 @@ func (s *server) testInstallation(t *testing.T) {
 	t.Parallel()
 	checks := harness.NewChecks(t)
 	config := volume(t, s.engine)
-	env := map[string]string{"INVIDIOUS_DATABASE_URL": databaseURL("invidious"), "INVIDIOUS_ADMINS": "[admin]"}
+	env := map[string]string{
+		"INVIDIOUS_DATABASE_URL": databaseURL("invidious"), "INVIDIOUS_ADMINS": "[admin]",
+		// Invidious makes a new account's view of its feed in the request,
+		// and its job that refreshes feeds, which this turns off, makes the
+		// same one when it looks at that moment: the request is answered 500
+		"INVIDIOUS_FEED_THREADS": "0",
+	}
 	c := startHealthy(t, s.engine, s.beside(config, env))
 	harness.Equal(checks, "Invidious made its tables", "8", s.tables(t, "invidious"))
 	for path, holds := range map[string]string{

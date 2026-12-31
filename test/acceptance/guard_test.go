@@ -12,11 +12,25 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"testing"
+
+	"github.com/divbast/ci/harness"
 )
 
 // guarded names the variable that holds the engine's path for [guard]. A
 // process that has it is not the suite, but its guard.
 const guarded = "ACCEPTANCE_GUARDED_ENGINE"
+
+// TestGuard sees that the harness's commands pass through [guard]. The run
+// it refuses would have no way out, should the guard ever be missing.
+func TestGuard(t *testing.T) {
+	t.Parallel()
+	e := underTest(t)
+	spec := onVolume(t, e, nil)
+	spec.Extra = []string{"--network", "none"}
+	_, err := e.Start(t.Context(), t, spec)
+	harness.Contains(t, "a second network is refused", "the image under test is given the networks", fmt.Sprint(err))
+}
 
 // guardEngine puts this program in the engine's place on PATH, in dir, so
 // that every command of the engine passes through [guard], whether a test,
@@ -45,7 +59,7 @@ func guard(engine string, args []string) error {
 		return errors.New("no container here joins a second network")
 	}
 	image := slices.Index(args, os.Getenv("IMAGE"))
-	if image > 0 && args[0] != "image" && args[0] != "save" { // which start nothing
+	if image > 0 && !slices.Contains([]string{"image", "pull", "save"}, args[0]) { // which start nothing
 		var networks []string
 		for i, arg := range args[:image] {
 			if name, value, joined := strings.Cut(arg, "="); name == "--network" || name == "--net" {
