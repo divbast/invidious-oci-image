@@ -231,25 +231,20 @@ func readNamed(name, file string) (string, error) {
 // of the places Invidious reads that is set, and gives a line for the log
 // where an operator may not expect that.
 func inUse(env map[string]string, configFile string) (own bool, note string, err error) {
-	where, value, mentioned := companions, env[companions], false
-	if value == "" {
-		var text string
+	where, text := companions, env[companions]
+	if text == "" {
 		if where, text, err = configOf(env, configFile); err != nil {
 			return false, "", err
 		}
-		value, mentioned = listIn(text)
 	}
-	const off = ", so this image's own is not started, and its settings do nothing"
-	switch in := usesOf(value); {
+	switch in := usesOf(text); {
 	case in == mixed:
 		return false, "", errors.New(where + " names this image's own companion, at port 8282 of the container itself, together with others: name either that one or the others")
 	case in == other:
-		return false, where + " says which companion Invidious uses" + off, nil
+		return false, where + " says which companion Invidious uses, so this image's own is not started, and its settings do nothing", nil
 	case in == none && where == companions:
-		return false, where + " is set to use no companion" + off, nil
-	case mentioned:
-		return true, where + " mentions invidious_companion, but not as a setting this image can read, so Invidious uses this image's own companion", nil
-	case hasPublicURL(value):
+		return false, "", errors.New(where + " has no private_url in it, so it names no companion: unset it to use this image's own")
+	case hasPublicURL(text):
 		return true, where + " gives this image's own companion a public_url, which is not used: Invidious passes on what is for the companion", nil
 	}
 	return true, "", nil

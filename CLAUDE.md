@@ -190,14 +190,16 @@ not exist yet.
 - **Invidious reads each `INVIDIOUS_` variable as YAML.** A bare `::` is a
   mapping there, so it is passed on in quotes
 - **Another companion wins, and the image's own is known by its address.**
-  When the variable, `INVIDIOUS_CONFIG` or the config file names a companion
-  that is not at port 8282 of the container itself, the image's own does not
-  run. How the list is written, and what other fields it has, does not
-  matter, so a field upstream adds needs no edit here. There is no YAML
-  parser: `list.go` looks for the one key, and a list that names both kinds
-  is refused. `testdata/admin-save.yml` is a file Invidious itself wrote when
-  an admin saved the preferences page: it writes its whole configuration,
-  the image's own companion included
+  When a `private_url` in the variable, `INVIDIOUS_CONFIG` or the config file
+  is not at port 8282 of the container itself, the image's own companion does
+  not run. Both kinds together are refused, and so is the variable with no
+  `private_url` in it. A file with none has no list, and the image's own runs.
+  **Nothing here reads YAML:** `list.go` looks at every `private_url` outside
+  comments, since Invidious has a field of that name in this list alone. How
+  the list is written, and what other fields it has, does not matter, so a
+  field upstream adds needs no edit. `testdata/admin-save.yml` is a file
+  Invidious itself wrote when an admin saved the preferences page: it writes
+  its whole configuration, the image's own companion included
 
 ## Where the shared parts live
 
