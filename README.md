@@ -592,8 +592,8 @@ Each green update joins the merge queue of `main`, which tests it on top of
 
     gh variable set INVIDIOUS_AUTOMERGE --body disabled
 
-A new major of divbast/ci and a raise of `go.mod`'s `go` line wait for
-approval on the Dependency Dashboard first.
+A new major of divbast/ci, Crystal or PostgreSQL and a raise of `go.mod`'s `go`
+line wait for approval on the Dependency Dashboard first.
 
 ## Development
 

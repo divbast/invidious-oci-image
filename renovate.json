@@ -80,10 +80,16 @@
       "commitMessagePrefix": "companion:"
     },
     {
-      "description": "Crystal's releases merge once every check passes: a compiler that cannot build Invidious fails the build.",
+      "description": "Crystal's minor and patch releases merge once every check passes: a compiler that cannot build Invidious fails the build.",
       "matchDepNames": ["crystal-lang/crystal"],
       "labels": ["crystal"],
       "commitMessagePrefix": "build:"
+    },
+    {
+      "description": "A new major of Crystal or PostgreSQL waits for approval on the Dependency Dashboard. One of Crystal can change the language Invidious is written in. One of PostgreSQL is a step an operator takes by hand, with every database, and the README names it, so a person approves the suite's image and the README together. Every other update of the two merges once every check passes.",
+      "matchDepNames": ["crystal-lang/crystal", "ghcr.io/divbast/postgres"],
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
     },
     {
       "description": "The README's PostgreSQL and the linters' Python are versions, and not image references, so there is no place for a digest, which config:best-practices asks for on every image.",
