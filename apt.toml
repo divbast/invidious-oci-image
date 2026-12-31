@@ -24,7 +24,7 @@ date = "20261231000000"
 # archive brings its own garbage collector.
 [[stage]]
 name = "toolchain"
-image = "dhi.io/python:3.15.3-debian13-dev@sha256:c44d69644f39ce4fe808d613df618da2d763e7b990b8f472a14bd14ffe088874"
+image = "dhi.io/python:3.15.3-debian13-dev@sha256:7de97033c82e206e3fade055150ca6b081d12efe21f2725bdbd7918c76611944"
 kind = "install"
 packages = [
   "curl=8.14.1-2+deb13u7+dhi8",
@@ -33,7 +33,7 @@ packages = [
   "gzip=1.13-1+deb13u1+dhi2",
   "liblzma-dev=5.8.1-1+deb13u2+dhi0",
   "libpcre2-dev=10.46-1~deb13u3+dhi0",
-  "libsqlite3-dev=3.46.1-7+deb13u2+dhi12",
+  "libsqlite3-dev=3.46.1-7+deb13u2+dhi13",
   "libssl-dev=3.5.10-1~deb13u1+dhi2",
   "libxml2-dev=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi6",
   "libyaml-dev=0.2.5-2+deb13u0+dhi3",
@@ -51,14 +51,14 @@ packages = [
 # each such relation is allowed to be unmet, and no other.
 [[stage]]
 name = "closure"
-image = "dhi.io/python:3.15.3-debian13-dev@sha256:c44d69644f39ce4fe808d613df618da2d763e7b990b8f472a14bd14ffe088874"
+image = "dhi.io/python:3.15.3-debian13-dev@sha256:7de97033c82e206e3fade055150ca6b081d12efe21f2725bdbd7918c76611944"
 kind = "download"
 status_image = "dhi.io/static:20250419-glibc-debian13@sha256:d0c4f2aa83bcc606bbad05545c3733ae4f78ce3fada63222df6ccecf08c4fb55"
 allow_unmet = ["ca-certificates:debconf", "ca-certificates:openssl", "libgcc-s1:gcc-14-base"]
 packages = [
   "fonts-open-sans=1.11-2+deb13u0+dhi0",
   "libpcre2-8-0=10.46-1~deb13u3+dhi0",
-  "libsqlite3-0=3.46.1-7+deb13u2+dhi12",
+  "libsqlite3-0=3.46.1-7+deb13u2+dhi13",
   "libssl3t64=3.5.10-1~deb13u1+dhi2",
   "libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi6",
   "libyaml-0-2=0.2.5-2+deb13u0+dhi3",
