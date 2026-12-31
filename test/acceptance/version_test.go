@@ -5,6 +5,7 @@ package acceptance
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -33,12 +34,12 @@ var versionLines = map[string]*regexp.Regexp{
 // which would add the contract's tmpfs; --rm removes it.
 func TestVersion(t *testing.T) {
 	t.Parallel()
-	e, image := underTest(t)
+	e := underTest(t)
 	for command, line := range versionLines {
 		args := slices.Concat([]string{
 			"run", "--rm", "--pull", "never", "--network", "none",
 			"--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", "65532:65532",
-			"--entrypoint", binary, image,
+			"--entrypoint", binary, os.Getenv("IMAGE"),
 		}, strings.Fields(command))
 		cmd := exec.CommandContext(t.Context(), e.Name(), args...) //nolint:gosec // G204: the engine ENGINE names, and the image IMAGE names
 		var stdout, stderr strings.Builder

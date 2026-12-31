@@ -10,6 +10,8 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -65,17 +67,32 @@ func sweep() error {
 	return nil
 }
 
-// underTest returns the engine $ENGINE names and the image $IMAGE names,
-// and skips t when IMAGE is unset, before either is needed.
-func underTest(t *testing.T) (e harness.Engine, image string) {
+// underTest returns the engine $ENGINE names, and skips t when IMAGE is
+// unset. The image itself comes from [closed] alone.
+func underTest(t *testing.T) harness.Engine {
 	t.Helper()
-	image = os.Getenv("IMAGE")
-	if image == "" {
+	if os.Getenv("IMAGE") == "" {
 		t.Skip("IMAGE is unset, so there is no image to test: just acceptance sets it, and ENGINE, to the image just build wrote")
 	}
 	e, err := harness.EngineFromEnv()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return e, image
+	return e
+}
+
+// closed returns spec with the image under test in it, once it has seen
+// that spec's network has no way out. The companion asks YouTube as soon as
+// it starts with one, so nothing else here names the image: a spec that did
+// not pass through closed has none, and does not start.
+func closed(t *testing.T, e harness.Engine, spec *harness.RunSpec) *harness.RunSpec {
+	t.Helper()
+	if spec.Network != "none" {
+		out, err := exec.CommandContext(t.Context(), e.Name(), "network", "inspect", "--format", "{{.Internal}}", spec.Network).Output() //nolint:gosec // G204: the engine ENGINE names, and a network of the suite's own
+		if err != nil || strings.TrimSpace(string(out)) != "true" {
+			t.Fatalf("the network %q may have a way out, to YouTube: internal is %q: %v", spec.Network, out, err)
+		}
+	}
+	spec.Image = os.Getenv("IMAGE")
+	return spec
 }

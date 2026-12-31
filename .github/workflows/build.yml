@@ -49,6 +49,12 @@ jobs:
       # the build log in with it to read a Containerfile's Docker Hardened
       # Images.
       dhi-username: ${{ vars.DHI_USERNAME }}
+      # The image the acceptance suite runs beside Invidious', which the
+      # lint verifies, as the build verifies the Containerfile's, so the
+      # suite never runs one unverified: PostgreSQL, by the attestation of
+      # postgres-oci-image.
+      verify-containerfiles: |
+        test/acceptance/testdata/images.Dockerfile
     secrets:
       DHI_TOKEN: ${{ secrets.DHI_TOKEN }}
     permissions:

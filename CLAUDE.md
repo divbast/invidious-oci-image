@@ -10,8 +10,7 @@ image that runs at zero Linux capabilities, with no new privileges, on a
 read-only root filesystem as uid 65532, with no shell. The image will be
 `ghcr.io/divbast/invidious`; nothing is published yet. Its command,
 `divbast-invidious`, is PID 1, which starts both programs, and the
-`HEALTHCHECK`. The acceptance suite has no database yet, so it does not see
-Invidious serve, and does not run divbast/ci's contract suite.
+`HEALTHCHECK`.
 
 The organisation's settings, rulesets and Renovate wiring live in
 `divbast/infra`.
@@ -54,7 +53,7 @@ A change that breaks any of these is a breaking change.
 | Root filesystem | **read-only** |
 | User | uid/gid **65532**, never root |
 | Port | **3000**, and no other that anything outside the container reaches |
-| tmpfs required | exactly one: `/tmp`, `noexec,nosuid,nodev` |
+| tmpfs required | exactly one: `/tmp`, 256 MiB, `noexec,nosuid,nodev`. The Containerfile says why that size |
 | Volume | **`/config`**, required, which holds `config.yml`. No `VOLUME` instruction |
 | Outbound network | YouTube and Google hosts, `api.invidious.io`, and the PostgreSQL database |
 | Shell, package manager | **none** |
@@ -199,7 +198,8 @@ and what makes it healthy. What `supervise` does is tested there, not here.
   Only `THC_` and `TINI_` ones are to be missing, which are for two programs
   this image does not have, and only those in `Load` are to be added
 - **Start the image on no network, or on an internal one**, whatever the test:
-  the companion asks YouTube as soon as it starts with a way out
+  the companion asks YouTube as soon as it starts with a way out. The suite's
+  `closed` holds each test to that
 - **PID 1's own lines hold no secret**, and neither does a command line. The
   companion prints its whole configuration when it starts, its key and
   cookies included, as upstream's does
@@ -234,6 +234,25 @@ file into one environment for each program, and nothing else reaches them.
   field upstream adds needs no edit. `testdata/admin-save.yml` is a file
   Invidious itself wrote when an admin saved the preferences page: it writes
   its whole configuration, the image's own companion included
+
+## The acceptance suite
+
+It is Go, on divbast/ci's `harness`, in `test/acceptance`:
+
+- **Only `closed` names the image**, once it has seen that the network of the
+  run has no way out. A run that does not pass through it has no image, and
+  does not start. Keep it so. The contract makes an internal network itself
+- **The database is divbast's PostgreSQL**, from the one `FROM` of
+  `testdata/images.Dockerfile`. The SQL in `testdata/init` makes Invidious'
+  role and its database. `TestInvidious` runs one server, and each test in it
+  has a container and a database of its own
+- **The image has no shell, so its Deno runs the suite's scripts**, which read
+  files, end processes and send requests from inside. If the companion moves
+  off Deno, those need another way in
+- **What needs no video is tested, and no more.** Pages, accounts, settings,
+  the way to the companion and the key it shares with Invidious need no
+  YouTube. Whether a video plays is seen by hand
+- A test waits for an answer or a line in the log, never for a length of time
 
 ## Where the shared parts live
 

@@ -9,8 +9,7 @@ the videos, in one image that runs at zero Linux capabilities, with no new
 privileges, on a read-only root filesystem as a non-root user, with no shell
 in it.
 
-**The image is not finished, and is not published.** It starts both programs,
-but it is not yet tested with a database.
+**The image is not finished, and is not published.**
 
 ## Container Features
 
