@@ -146,14 +146,14 @@ attestation of the carrier. A step that needs no network has none:
   `divbast-apt-lock` fails on one that is missing from the list, or that is
   met
 - **`prune`** adds resvg from `ghcr.io/divbast/resvg`, a carrier image of
-  divbast/native-tools, and runs `build/prune.sh`, with Invidious, Deno and
+  divbast/native-tools, and runs ci's `prune`, with Invidious, Deno and
   resvg each as a package of one file: it keeps Open Sans and every package
   that ships a library the three load, and drops the rest. When upstream
   stops using a library, its package falls out by itself, and its root in
   `apt.toml` can go
-- **`libcheck`** puts the tree together, traces every ELF file with the
-  runtime's loader, and fails on a library that is missing and on a setuid
-  or setgid file. Then it draws the captcha's numbers in that tree, with the
+- **`libcheck`** puts the tree together and runs ci's `libcheck`, which
+  traces every ELF file with the runtime's loader, and fails on a library
+  that is missing and on a setuid or setgid file. Then it draws the captcha's numbers in that tree, with the
   arguments in the patched source. The image takes the tree from here alone
 - **`launcher`** builds `divbast-invidious`, static, from `cmd/`, `internal/`
   and divbast/ci's package `supervise`
@@ -349,11 +349,12 @@ when it is gone.
   whole, carry theirs in `.license` sidecars
 - **Go is modern and idiomatic, and linted strictly**, under ci's
   `go/golangci.yml`
-- **The build's own checks.** `build/prune.sh` is bash, under ShellCheck and
-  shfmt, with a Go test that runs it against fixtures. `build/sbom.py` is
+- **The build's own checks.** `prune` and `libcheck` are divbast/ci's, in its
+  `share/closure/`, with their test: a fix to either is made there, for every
+  image that uses them. `build/sbom.py` is
   Python, under ruff and ty, and the `sbom` stage runs its test,
   `build/sbom_test.py`, on the image's Python. The checks written in the
-  Containerfile have no test: `libcheck`'s, the version's, the one that each
+  Containerfile have no test: the version's, the one that each
   Crystal library ships a licence text, and the companion's commit, Deno and
   source are bash, which hadolint reads; the captcha's, the compile task's and
   `SETTINGS`' are Python, which no linter reads. So after a change to one,
@@ -361,8 +362,6 @@ when it is gone.
   place runs under `set -euo pipefail`, and never matches with `grep -q` or
   `head` at the end of a pipe: under `pipefail`, the writer they stop reading
   from fails the pipeline
-- `build/prune.sh` and its test are the PostgreSQL image's, unchanged, and
-  the chromium image's but for a few lines. A fix to one goes to all
 - A test suite that has never failed proves nothing. When adding a check, prove
   it can fail before trusting it. Add no test for what a gate already
   catches, and none that depends on timing or the network

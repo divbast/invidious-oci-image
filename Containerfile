@@ -350,7 +350,7 @@ RUN --network=none --mount=type=bind,from=companion,source=/app/companion,target
         --graph /facts/graph-*.json --modules /app/companion/.deno/remote --resvg /facts/resvg.cdx.json --out /out/usr/local/share/divbast
 
 # Only the packages the image uses ship. Invidious, Deno and resvg each stand
-# beside them as a package of one file, so prune.sh keeps them and every
+# beside them as a package of one file, so ci's prune keeps them and every
 # package that ships a library they load, traced by the runtime's own
 # loader in a chroot of the image's tree, and deletes the rest, with their
 # status.d entries: no list here names a library. Open Sans is a font, which
@@ -368,7 +368,9 @@ COPY --from=companion /app/companion/ /out/app/companion/
 COPY --from=companion /usr/local/bin/deno /out/usr/local/bin/deno
 COPY --from=resvg /resvg /out/usr/local/bin/resvg
 COPY --from=resvg /doc/resvg /out/usr/local/share/doc/resvg
-COPY build/prune.sh /usr/local/bin/prune
+# divbast-ci is the named build context ci's builds pass, which hadolint cannot know
+# hadolint ignore=DL3022
+COPY --from=divbast-ci share/closure/prune share/closure/libcheck /usr/local/bin/
 RUN --network=none find /out ! -type d -printf '%P\n' >/tmp/added; \
     while read -r f; do \
         if [[ -e "/check/${f}" || -L "/check/${f}" ]]; then \
@@ -380,7 +382,6 @@ RUN --network=none find /out ! -type d -printf '%P\n' >/tmp/added; \
     echo /usr/local/bin/deno >/lists/deno; \
     echo /usr/local/bin/resvg >/lists/resvg; \
     cp -a /out/. /check/; \
-    cp /usr/bin/env /check/tmp/env; \
     prune /check /out /lists invidious deno resvg fonts-open-sans; \
     find /out ! -type l -perm /6000 -exec chmod ug-s {} +; \
     rm -rf /check /tmp/added
@@ -404,39 +405,7 @@ FROM prune AS libcheck
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 COPY --from=runtime / /check/
 RUN --network=none cp -a /out/. /check/; \
-    cp /usr/bin/env /check/tmp/env; \
-    interp=$(readelf -lW /check/app/invidious/invidious | sed -n 's/.*Requesting program interpreter: \(.*\)\]$/\1/p'); \
-    printf '\177ELF' >/tmp/elf; \
-    files=0; \
-    : >/tmp/missing; \
-    find /out -type f -printf '%P\0' >/tmp/added; \
-    while IFS= read -r -d '' f; do \
-        cmp -s -n 4 "/check/${f}" /tmp/elf || continue; \
-        dynamic=$(readelf -d "/check/${f}" 2>/dev/null || true); \
-        [[ "${dynamic}" == *"(NEEDED)"* ]] || continue; \
-        files=$((files + 1)); \
-        if ! chroot /check /tmp/env LD_TRACE_LOADED_OBJECTS=1 "${interp}" "/${f}" >/tmp/list 2>&1; then \
-            echo "/${f}: the loader failed on it" >>/tmp/missing; \
-            sed "s|^|/${f}: |" /tmp/list >>/tmp/missing; \
-        fi; \
-        grep 'not found' /tmp/list | sed "s|^|/${f}: |" >>/tmp/missing || true; \
-    done </tmp/added; \
-    if [[ -s /tmp/missing ]]; then \
-        sort -u /tmp/missing >&2; \
-        echo "ERROR: these files need libraries the image does not ship" >&2; \
-        exit 1; \
-    fi; \
-    if ((files == 0)); then \
-        echo "ERROR: no ELF file that names a library was found, so nothing was checked" >&2; \
-        exit 1; \
-    fi; \
-    echo "${files} ELF files find every library they need"; \
-    find /check -xdev ! -type l -perm /6000 -printf '/%P\n' >/tmp/setid; \
-    if [[ -s /tmp/setid ]]; then \
-        sed 's/^/ERROR: setuid or setgid: /' /tmp/setid >&2; \
-        exit 1; \
-    fi; \
-    rm /check/tmp/env /tmp/added /tmp/elf /tmp/list /tmp/missing /tmp/setid; \
+    libcheck /check /out; \
     install -d -m 0700 /volumes/config
 COPY --from=build /invidious/src/invidious/user/captcha.cr /tmp/
 RUN --network=none python3 -I - <<'EOF'
