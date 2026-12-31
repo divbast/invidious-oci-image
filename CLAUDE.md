@@ -94,8 +94,13 @@ attestation of the carrier. A step that needs no network has none:
   architecture
 - **`source`** fetches `INVIDIOUS_COMMIT` with git, checks that it is what
   was asked for, and calls the branch `master`, which Invidious shows in its
-  footer. `shards` then fetches the Crystal libraries by the version tags in
-  upstream's `shard.lock`, which has no checksums
+  footer. `shards install --production --frozen` then fetches the Crystal
+  libraries from this repository's `shard.lock`, which is upstream's with
+  each version held to the commit its tag pointed to, since an owner can move
+  a tag. ci's `divbast-shard-lock` writes it, never a person, and Renovate runs
+  that when `INVIDIOUS_COMMIT` moves. When a tag has moved, the command fails
+  and names both commits: look at the new one, delete the library's entry
+  from `shard.lock`, and run it again
 - **`build`** applies `build/captcha.patch`, then runs upstream's own build
   command, less `--static`, and with full RELRO, which upstream does not ask
   the linker for. The compiler runs upstream's scripts, which fetch the video
@@ -130,7 +135,7 @@ attestation of the carrier. A step that needs no network has none:
   `io.github.divbast.scan.sboms.advisory`: a new fault there is listed and
   does not block, since nothing here may change those packages.
   `sbom.cdx.json` holds the rest, and blocks. The commits of the Crystal
-  libraries are those `shards` fetched. The companion's packages are those
+  libraries are those in `shard.lock`. The companion's packages are those
   `deno info` lists, which are fewer than `deno.lock` names: it keeps
   packages upstream stopped using. The build fails when a list is empty, and
   when a module is in the cache and not in the SBOM. Some advisories know a
@@ -220,6 +225,8 @@ not exist yet.
   Python. Needs Docker logged in to dhi.io
 - `go -C .ci run ./cmd/divbast-apt-lock -C ..`, with `DHI_USERNAME` and
   `DHI_TOKEN` set: `apt.lock.json` again, from `apt.toml`
+- `go -C .ci run ./cmd/divbast-shard-lock -C ..`: `shard.lock` again, for the
+  Invidious commit the Containerfile pins
 - `just archive`, `just scan`: the image as an OCI archive, then
   `divbast-scan` over it and the published `:latest`
 - `just ci`: every gate, locally. Run this before committing

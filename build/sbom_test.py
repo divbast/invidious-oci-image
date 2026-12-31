@@ -43,14 +43,14 @@ class SBOM(unittest.TestCase):
                 self.assertEqual([c.get("cpe") or c["purl"] for c in sbom.module(url)], identifiers)
 
     def test_shards_by_commit(self) -> None:
-        """A library locked to a commit is named by it, with no tag looked up."""
+        """A library is named by its commit, and one held to a version alone is refused."""
         with tempfile.TemporaryDirectory() as folder:
             lib = Path(folder)
             (lib / "kemal").mkdir()
             info = f"  kemal:\n    git: https://github.com/kemalcr/kemal.git\n    version: 1.6.0+git.commit.{COMMIT}\n"
             (lib / ".shards.info").write_text(f"---\nversion: 1.0\nshards:\n{info}", encoding="utf-8")
             self.assertEqual(
-                sbom.shards(lib, lib),
+                sbom.shards(lib),
                 [
                     {
                         "type": "library",
@@ -60,9 +60,11 @@ class SBOM(unittest.TestCase):
                     }
                 ],
             )
-            (lib / "unlisted").mkdir()
+            (lib / "radix").mkdir()
+            tag = "  radix:\n    git: https://github.com/luislavena/radix.git\n    version: 0.4.1\n"
+            (lib / ".shards.info").write_text(f"---\nversion: 1.0\nshards:\n{info}{tag}", encoding="utf-8")
             with self.assertRaises(sbom.SBOMError):
-                sbom.shards(lib, lib)
+                sbom.shards(lib)
 
     def test_modules_left_out(self) -> None:
         """A cached module no graph lists fails, whatever its host, and jsr.io's lists do not."""
@@ -99,7 +101,7 @@ class SBOM(unittest.TestCase):
                 ("a mark at esm.sh", lambda: sbom.module("https://esm.sh/*react@18.2.0")),
                 ("a folder at jsDelivr", lambda: sbom.module("https://cdn.jsdelivr.net/wp/plugins/a@1.2.3/a.js")),
                 ("version", lambda: sbom.component("deno", "", "pkg:cargo/deno@")),
-                ("shards", lambda: sbom.shards(empty, empty)),
+                ("shards", lambda: sbom.shards(empty)),
                 ("players", lambda: sbom.players(empty)),
                 ("npm packages", lambda: graph([remote], {})),
                 ("remote modules", lambda: graph([], package)),

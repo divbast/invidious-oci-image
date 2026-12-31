@@ -58,10 +58,12 @@ ci-checkout:
     git -C .ci fetch -q --depth 1 https://github.com/divbast/ci "${sha}"
     git -C .ci checkout -q FETCH_HEAD && rm -rf .ci/bin
 
-# Every lint gate. Needs a running Docker daemon, for docker build --check,
+# Every lint gate; the last says whether shard.lock was written for the
+# commit the Containerfile pins. Needs a running Docker daemon, for docker build --check,
 # logged in to dhi.io for the Containerfile's images
 lint:
     {{ just_executable() }} ci-fresh actions-check workflow-audit actionlint shell-lint go-lint go-test reuse-lint app-lint python-lint
+    go -C .ci run ./cmd/divbast-shard-lock -C .. -check
 
 # The build's own Python, in build/: formatted as ruff format leaves it,
 # under every ruff rule but the few ruff.toml lifts, and type-checked by ty,

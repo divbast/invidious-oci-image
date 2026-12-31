@@ -4,7 +4,7 @@
 """Write the image's two CycloneDX SBOMs, for the scan to read.
 
 The Containerfile's sbom stage runs this. sbom.cdx.json names Invidious, by
-commit; the Crystal libraries linked into it, by the commits shards fetched;
+commit; the Crystal libraries linked into it, by the commits shards installed;
 the video players' files; Crystal, and the garbage collector its archive
 links in; Deno; and what resvg's own SBOM lists, as it is there.
 companion.cdx.json names the companion, by commit, and every package whose
@@ -25,7 +25,6 @@ address does not say which package it is of.
 import argparse
 import json
 import re
-import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -34,7 +33,10 @@ from urllib.parse import quote
 # A component, a carrier's SBOM, and what deno info prints: JSON objects
 type Component = dict[str, Any]
 
-SHARD = re.compile(r"^  (\S+):\n    git: https://github\.com/(\S+)\.git\n    version: (\S+)$", re.MULTILINE)
+SHARD = re.compile(
+    r"^  (\S+):\n    git: https://github\.com/(\S+)\.git\n    version: (\S+)\+git\.commit\.([0-9a-f]{40})$",
+    re.MULTILINE,
+)
 PLAYER = re.compile(r"""^version: ["']?([^\s"']+)["']?$""", re.MULTILINE)
 
 # Where the companion's modules come from, by the start of their address
@@ -139,27 +141,21 @@ def modules(graphs: list[dict[str, Any]], cache: Path) -> list[Component]:
     return [named for url in remote for named in module(url)] + packages
 
 
-def shards(lib: Path, cache: Path) -> list[Component]:
-    """Return the Crystal libraries in lib, each by the commit shards fetched.
+def shards(lib: Path) -> list[Component]:
+    """Return the Crystal libraries in lib, each by the commit shards installed.
 
-    A version that names a commit is that commit. Any other is a tag, looked
-    up in shards' own copy of the repository, which this build made.
+    shard.lock holds each to one, and a library held to none is not matched.
     """
     found = SHARD.findall((lib / ".shards.info").read_text(encoding="utf-8"))
     folders = sorted(p.name for p in lib.iterdir() if p.is_dir())
-    if not found or sorted(name for name, _, _ in found) != folders:
-        msg = f".shards.info names {[name for name, _, _ in found]}, and lib holds {folders}: they must be the same"
+    names = [name for name, *_ in found]
+    if not found or sorted(names) != folders:
+        msg = f".shards.info names {names} at a commit, and lib holds {folders}: they must be the same"
         raise SBOMError(msg)
-    components = []
-    for name, repository, locked in found:
-        version, _, commit = locked.partition("+git.commit.")
-        if not commit:
-            repo = f"--git-dir={cache}/github.com/{repository}.git"
-            command = ["git", repo, "rev-parse", "--verify", f"v{version}^{{commit}}"]
-            # The version comes from upstream's shard.lock, and no shell reads it
-            commit = subprocess.run(command, check=True, capture_output=True, text=True).stdout.strip()  # noqa: S603
-        components.append(component(name, version, f"pkg:github/{repository.lower()}@{commit}"))
-    return components
+    return [
+        component(name, version, f"pkg:github/{repository.lower()}@{commit}")
+        for name, repository, version, commit in found
+    ]
 
 
 def players(assets: Path) -> list[Component]:
@@ -204,7 +200,7 @@ def main() -> int:
         parser.add_argument(f"--{name}", nargs=2, metavar=("VERSION", "COMMIT"), required=True)
     for name in ("crystal", "libgc", "deno"):
         parser.add_argument(f"--{name}", metavar="VERSION", required=True)
-    for name in ("lib", "shards-cache", "assets", "modules", "resvg", "out"):
+    for name in ("lib", "assets", "modules", "resvg", "out"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--graph", type=Path, nargs="+", required=True)
     args = parser.parse_args()
@@ -219,7 +215,7 @@ def main() -> int:
                 "boehm-demers-weiser:garbage_collector",
             ),
             component("deno", args.deno, f"pkg:cargo/deno@{args.deno}", "deno:deno"),
-            *shards(args.lib, args.shards_cache),
+            *shards(args.lib),
             *players(args.assets),
             *carried(json.loads(args.resvg.read_text(encoding="utf-8"))),
         ]
@@ -231,7 +227,7 @@ def main() -> int:
         ]
         write(args.out / "sbom.cdx.json", blocking)
         write(args.out / "companion.cdx.json", advisory)
-    except (OSError, ValueError, KeyError, subprocess.CalledProcessError, SBOMError) as e:
+    except (OSError, ValueError, KeyError, SBOMError) as e:
         sys.stderr.write(f"ERROR: sbom.py: {type(e).__name__}: {e}\n")
         return 1
     return 0

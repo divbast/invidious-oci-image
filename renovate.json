@@ -25,10 +25,16 @@
   ],
   "packageRules": [
     {
-      "description": "Invidious' master branch: each new commit on it merges once every check passes.",
+      "description": "Invidious' master branch: each new commit on it merges once every check passes. Its pull request runs go run ./cmd/divbast-ci-checkout, which puts divbast/ci at its pinned commit into .ci, then divbast-shard-lock, which writes shard.lock from upstream's at the new commit, each Crystal library held to a commit. ci's Renovate allows both. The command fails, and the pull request turns red, when a library's tag has moved.",
       "matchDepNames": ["iv-org/invidious"],
       "labels": ["invidious"],
-      "commitMessagePrefix": "invidious:"
+      "commitMessagePrefix": "invidious:",
+      "postUpgradeTasks": {
+        "commands": ["go run ./cmd/divbast-ci-checkout", "go -C .ci run ./cmd/divbast-shard-lock -C .."],
+        "fileFilters": ["shard.lock"],
+        "executionMode": "branch",
+        "installTools": { "golang": {} }
+      }
     },
     {
       "description": "Crystal's releases merge once every check passes: a compiler that cannot build Invidious fails the build.",

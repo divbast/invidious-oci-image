@@ -3,6 +3,9 @@
 
 # The commit of Invidious' master branch the image is built from. The
 # image's version is Invidious' own, which the build reads from the source.
+# The line above the ARG tells divbast-shard-lock whose shard.lock to hold to
+# commits: run it when the commit moves.
+# divbast-shard-lock: iv-org/invidious
 ARG INVIDIOUS_COMMIT=1ee5530ccedf75aa52080643df472249d0807105
 # The commit of its companion's master branch. The companion's own Dockerfile
 # names the Deno it runs on, so no version of Deno is written here.
@@ -60,12 +63,14 @@ RUN if [[ "${CRYSTAL_X86_64%@*}" != "${CRYSTAL_AARCH64%@*}" ]]; then \
     rm /tmp/crystal.tar.gz; \
     /opt/crystal/bin/crystal --version
 
-# Invidious' source, at the pinned commit, and the Crystal libraries its
-# shard.lock names. git and not an archive, since the build reads its
-# version and its branch from the repository: the commit is checked out as
-# master, the branch it comes from, which Invidious shows in its footer.
-# The libraries come from their own repositories by the version tags
-# shard.lock names, which holds no checksums.
+# Invidious' source, at the pinned commit, and the Crystal libraries it is
+# made with. git and not an archive, since the build reads its version and
+# its branch from the repository: the commit is checked out as master, the
+# branch it comes from, which Invidious shows in its footer. Upstream's
+# shard.lock names each library by a version tag, which its owner can move.
+# So this repository's goes over it: the same versions, each held to the
+# commit its tag pointed to. --frozen fails the build when it lacks a library
+# upstream asks for, or has it at a version upstream does not take.
 FROM crystal AS source
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG INVIDIOUS_COMMIT
@@ -78,8 +83,9 @@ RUN git init -q .; \
     if [[ "${head}" != "${INVIDIOUS_COMMIT}" ]]; then \
         echo "ERROR: the source is at ${head}, not at ${INVIDIOUS_COMMIT}" >&2; \
         exit 1; \
-    fi; \
-    shards install --production
+    fi
+COPY shard.lock ./
+RUN shards install --production --frozen
 
 # Invidious, built with upstream's own command, less --static: it links the
 # libraries the closure stage takes from DHI. The compiler runs upstream's
@@ -340,7 +346,7 @@ RUN --network=none --mount=type=bind,from=companion,source=/app/companion,target
         --invidious "$(</out/app/VERSION)" "${INVIDIOUS_COMMIT}" \
         --companion "$(paste -sd- /app/companion/VERSION)" "${COMPANION_COMMIT}" \
         --crystal "${CRYSTAL_X86_64%@*}" --libgc "${libgc}" --deno "$(</facts/deno)" \
-        --lib lib --shards-cache /root/.cache/shards --assets /out/app/invidious/assets \
+        --lib lib --assets /out/app/invidious/assets \
         --graph /facts/graph-*.json --modules /app/companion/.deno/remote --resvg /facts/resvg.cdx.json --out /out/usr/local/share/divbast
 
 # Only the packages the image uses ship. Invidious, Deno and resvg each stand
