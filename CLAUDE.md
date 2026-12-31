@@ -198,8 +198,8 @@ and what makes it healthy. What `supervise` does is tested there, not here.
   Only `THC_` and `TINI_` ones are to be missing, which are for two programs
   this image does not have, and only those in `Load` are to be added
 - **Start the image on no network, or on an internal one**, whatever the test:
-  the companion asks YouTube as soon as it starts with a way out. The suite's
-  `closed` holds each test to that
+  the companion asks YouTube as soon as it starts with a way out. The suite
+  refuses any other, see below
 - **PID 1's own lines hold no secret**, and neither does a command line. The
   companion prints its whole configuration when it starts, its key and
   cookies included, as upstream's does
@@ -239,9 +239,16 @@ file into one environment for each program, and nothing else reaches them.
 
 It is Go, on divbast/ci's `harness`, in `test/acceptance`:
 
-- **Only `closed` names the image**, once it has seen that the network of the
-  run has no way out. A run that does not pass through it has no image, and
-  does not start. Keep it so. The contract makes an internal network itself
+- **A guard stands in front of the engine.** The suite puts itself in the
+  engine's place on `PATH`, so every engine command of a test, of the harness
+  and of the contract goes through `guard`. It refuses any with the image in
+  it, `$IMAGE` as written, unless that names one network, `none` or an
+  internal one. Never call the engine by its path, or the image by another
+  name: the guard does not see those
+- **The companion's rights are tested without YouTube.** Its worker, which
+  makes the token no video plays without, must come as far as asking for
+  `www.youtube.com`, and Deno must have refused nothing by then. What it
+  reads after an answer, and its cache, are seen by hand
 - **The database is divbast's PostgreSQL**, from the one `FROM` of
   `testdata/images.Dockerfile`. The SQL in `testdata/init` makes Invidious'
   role and its database. `TestInvidious` runs one server, and each test in it

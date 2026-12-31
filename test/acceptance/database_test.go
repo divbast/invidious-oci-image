@@ -95,6 +95,7 @@ func volume(t *testing.T, e harness.Engine) string {
 // server is a PostgreSQL server on a network with no way out.
 type server struct {
 	*harness.Container
+	engine  harness.Engine
 	network string
 }
 
@@ -116,7 +117,7 @@ func startServer(t *testing.T, e harness.Engine) *server {
 	if err := h.Ready(t.Context(), c); err != nil {
 		t.Fatal(harness.WithLog(t.Context(), c, err))
 	}
-	return &server{Container: c, network: network}
+	return &server{Container: c, engine: e, network: network}
 }
 
 // query runs sql in database, as the superuser, and returns what it answers.

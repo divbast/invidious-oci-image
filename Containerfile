@@ -530,7 +530,7 @@ EXPOSE 3000
 # The image needs one tmpfs, at /tmp, of 256 MiB:
 #   --tmpfs /tmp:size=256m,noexec,nosuid,nodev
 # The companion keeps there, for an hour, what YouTube said of each video, up
-# to 64 KiB each. That fills 64 MiB with some 1,000 videos an hour, and 256
+# to 64 KiB each, the most its store takes. That fills 64 MiB with some 1,000 videos an hour, and 256
 # with some 4,000. Once /tmp is full, the companion ends at each new video,
 # and PID 1 cannot write the state health reads. It takes memory only as it
 # fills.

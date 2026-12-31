@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -45,12 +46,13 @@ func onVolume(t *testing.T, e harness.Engine, more map[string]string) *harness.R
 	t.Helper()
 	env := maps.Clone(noDatabase)
 	maps.Copy(env, more)
-	return closed(t, e, &harness.RunSpec{
+	return &harness.RunSpec{
+		Image:   os.Getenv("IMAGE"),
 		Network: "none",
 		Confine: harness.Contract(tmpfsSize),
 		Env:     env,
 		Mounts:  []harness.Mount{{Source: volume(t, e), Target: configDir, Volume: true}},
-	})
+	}
 }
 
 // start starts spec, and does not wait for what comes of it.
@@ -151,7 +153,7 @@ func ownLines(ctx context.Context, c *harness.Container) (string, error) {
 
 // TestNoDatabase runs the image with a database that never answers.
 // Invidious ends and is started again, more than once, and health names it,
-// while the companion serves. PID 1's lines hold no secret, and a stop ends
+// while the companion serves, and tries to get its token. PID 1's lines hold no secret, and a stop ends
 // both programs before any has to be killed, or PID 1 would exit 1.
 func TestNoDatabase(t *testing.T) {
 	t.Parallel()
@@ -167,6 +169,20 @@ func TestNoDatabase(t *testing.T) {
 	companion, err := probe.WaitHTTP(t.Context(), "http://127.0.0.1:8282/healthz", within)
 	checks.True("the companion answers", err == nil && companion.Status == http.StatusOK, fmt.Sprintf("status %d: %v", companion.Status, err))
 	waitUnhealthy(t, c)
+
+	// Without a token, YouTube gives no video. What makes it runs in a
+	// worker of the companion's, which gets as far as its first request
+	// here. Upstream lets it read every file, and this image does not, so
+	// Deno may refuse it something that works for upstream
+	var log string
+	waitFor(t, c, func(ctx context.Context) (err error) {
+		log, err = c.Logs(ctx)
+		if err == nil && !strings.Contains(log, "www.youtube.com") && !strings.Contains(log, "NotCapable") {
+			err = errors.New("the companion has not asked www.youtube.com for anything, nor has Deno refused it")
+		}
+		return err
+	})
+	harness.Lacks(t, "Deno refuses the companion nothing", "NotCapable", log)
 
 	var own string
 	waitFor(t, c, func(ctx context.Context) (err error) {
