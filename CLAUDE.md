@@ -7,10 +7,9 @@
 YouTube, and its
 [companion](https://github.com/iv-org/invidious-companion), in a container
 image that runs at zero Linux capabilities, with no new privileges, on a
-read-only root filesystem as uid 65532, with no shell. The image will be
-`ghcr.io/divbast/invidious`; nothing is published yet. Its command,
-`divbast-invidious`, is PID 1, which starts both programs, and the
-`HEALTHCHECK`.
+read-only root filesystem as uid 65532, with no shell. The image is
+`ghcr.io/divbast/invidious`. Its command, `divbast-invidious`, is PID 1, which
+starts both programs, and the `HEALTHCHECK`.
 
 The organisation's settings, rulesets and Renovate wiring live in
 `divbast/infra`.

@@ -110,13 +110,12 @@ jobs:
       # The image's version is the one Invidious was compiled with, which the
       # image's own binary reads from the file the build wrote it to
       version-command: '["/usr/local/bin/divbast-invidious","version"]'
+      # The tag that also names the companion's commit, for the way back from
+      # an update that moved the companion alone
+      extra-tag-command: '["/usr/local/bin/divbast-invidious","version","--pair"]'
       description: Invidious, hardened. Zero capabilities, read-only root, non-root, no shell
-      # Holds the image back until it is ready: divbast/ci rehearses for its
-      # template alone, so with this line the publish job fails, and nothing
-      # reaches ghcr.io. The first publish removes it.
-      rehearse: true
-    # Everything app-publish.yml's job asks for, rehearsing or not: a called
-    # job that asks for more than its caller grants fails.
+    # Everything app-publish.yml's job asks for: a called job that asks for
+    # more than its caller grants fails.
     permissions:
       contents: read
       packages: write # read ghcr.io to decide, and push there once it publishes
