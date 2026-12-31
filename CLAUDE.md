@@ -197,6 +197,13 @@ and what makes it healthy. What `supervise` does is tested there, not here.
   upstream's image, and `/proc/<pid>/environ` those the companion has here.
   Only `THC_` and `TINI_` ones are to be missing, which are for two programs
   this image does not have, and only those in `Load` are to be added
+- **Invidious' own TLS greeting is not upstream's.** It comes from DHI's
+  OpenSSL, and upstream's from the OpenSSL that is linked into its image, so
+  the two offer different things, in another order. YouTube has answered both
+  images alike, page after page, but the SABR player, whose video Invidious
+  fetches itself, was not among those requests. A new OpenSSL changes the
+  greeting, and no test without YouTube can show what that does: when pages
+  or that player fail after an update, look there first
 - **Start the image on no network, or on an internal one**, whatever the test:
   the companion asks YouTube as soon as it starts with a way out. The suite
   refuses any other, see below
