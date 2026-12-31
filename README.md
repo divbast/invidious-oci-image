@@ -12,9 +12,6 @@ in it. It needs a PostgreSQL database beside it.
 If you run upstream's images now, go to
 [Coming from upstream's compose file](#coming-from-upstreams-compose-file).
 
-Both programs are built from the newest commit of their master branches, as
-upstream's own images are.
-
 | Tag | Follows |
 |---|---|
 | `ghcr.io/divbast/invidious:latest` | the newest image |
@@ -70,10 +67,15 @@ END $$;
 CREATE DATABASE invidious OWNER invidious;
 ```
 
+It runs only when the database is made, so it has to be there before the first
+start. If you forgot it, Invidious cannot sign in to the database: add the file,
+and **only while the database is new and empty**, delete it with
+`docker compose down --volumes`, and start again.
+
 And this in `compose.yaml`:
 
 ```yaml
-name: invidious
+name: invidious-divbast
 services:
   invidious:
     image: ghcr.io/divbast/invidious:latest
@@ -132,6 +134,9 @@ Then start it, and open <http://127.0.0.1:3000>:
 docker compose up -d
 ```
 
+- **If Docker says that port 3000 is taken**, another Invidious is running, such as
+  upstream's. Nothing of it has changed. Stop it first, or bring its accounts here:
+  [Coming from upstream's compose file](#coming-from-upstreams-compose-file).
 - **Only this computer can open that address.** To reach Invidious from others,
   put a [reverse proxy](#behind-a-reverse-proxy) in front of it. With
   `"3000:3000"` instead, everyone on your network can open it, with no
@@ -228,6 +233,14 @@ Podman does not read the health check from the image, so `--health-cmd` gives
 it. Without `--read-only-tmpfs=false`, Podman adds writable folders beside the
 read-only root.
 
+- **After a reboot nothing starts them again** until you write
+  [Quadlet files](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html)
+  for them.
+- **The sections below give their commands for Compose.** With Podman, a setting is
+  one more `-e`. To add one, or to run a newer image after `podman pull`, remove the
+  container with `podman rm --force invidious` and run its `podman run` again: the
+  volumes keep your data.
+
 ## Settings
 
 | Variable | Meaning |
@@ -242,8 +255,8 @@ read-only root.
 | `TZ`, `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY` | Go to both programs |
 
 **The companion prints all its settings when it starts**, as it does in
-upstream's image. `YOUTUBE_SESSION_COOKIES` and `PROXY` are among them, also when
-they are given as `_FILE`, so whoever can read the container's log can use your
+upstream's image. `YOUTUBE_SESSION_COOKIES`, `PROXY` and the key it shares with
+Invidious are among them, also when they are given as `_FILE`, so whoever can read the container's log can use your
 YouTube account and your proxy. Keep the log private, and never post it whole.
 
 - **A variable and its `_FILE` form** cannot both be set.
@@ -267,6 +280,8 @@ wins over the file.
 settings into that file**, those from variables too. The database's password is
 then in it in plain text, and so are the other secrets. Only uid 65532 can read
 the file, but treat the volume, and each copy of it, as you treat the passwords.
+A variable you take out later goes on from the file: to end an administrator's
+rights, take the name out of `admins` there too.
 
 What was saved is lost at the next start in two cases: a variable sets the same
 thing, or `INVIDIOUS_CONFIG` or `INVIDIOUS_CONFIG_FILE` gives Invidious another
@@ -277,7 +292,7 @@ page can undo your change:
 
 ```bash
 docker compose stop invidious
-docker run --rm -it --user 65532:65532 --volume invidious_config:/config \
+docker run --rm -it --user 65532:65532 --volume invidious-divbast_config:/config \
   docker.io/library/busybox vi /config/config.yml
 docker compose start invidious
 ```
@@ -291,6 +306,9 @@ and digits:
       INVIDIOUS_INVIDIOUS_COMPANION: '[{private_url: "http://my-companion:8282/companion"}]'
       INVIDIOUS_INVIDIOUS_COMPANION_KEY_FILE: /run/secrets/companion_key
 ```
+
+Add `companion_key` to both lists of `secrets`, as the database's address is there.
+Without a key Invidious ends at each start, and the log says why.
 
 The image's own is then not started, and the log says so. There is no way to run
 without any companion. `http://localhost:8282/companion` always means the
@@ -325,18 +343,23 @@ is full`. Give it more then, in the `tmpfs` line.
 
 ### Updating
 
-```bash
-docker compose pull && docker compose up -d
-```
-
-Write down first what you run now, so that you can go back:
+Write down what you run now, so that you can go back:
 
 ```bash
 docker compose exec invidious divbast-invidious version --pair
 ```
 
+Then update:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
 Nothing in the build can tell whether a video plays, since that needs YouTube. If
-an update breaks it, put what that command printed in place of `latest`.
+an update breaks it, put what the first command printed in place of `latest`.
+
+This updates PostgreSQL too, within its major version, so read
+[its release notes](https://www.postgresql.org/docs/release/) first.
 
 **Only when Invidious' release notes ask for a migration**, back up the database
 and run this, which upstream calls beta:
@@ -365,9 +388,10 @@ stops, or the log says `403`. Upstream's image has the same fault
 ([iv-org/invidious-companion#413](https://github.com/iv-org/invidious-companion/issues/413)).
 
 The companion needs a token from YouTube, and some days it gets none, or one that
-YouTube then refuses. **Without it downloads, the DASH player, which is the one
-Invidious starts with, and the companion's captions fail.** The log says
-`Successfully generated PO token` once it has one, a minute or so after the
+YouTube then refuses. **Without a good one downloads, the DASH player, which is the
+one Invidious starts with, and the companion's captions fail.** While there is none
+at all, Invidious shows the SABR player in place of DASH by itself. The log says
+`Successfully generated PO token` once there is one, a minute or so after the
 start. Try these, in this order:
 
 1. **The SABR player**, which needs neither the companion nor the token. On the
@@ -375,13 +399,15 @@ start. Try these, in this order:
    or add `&quality=sabr` to the video's address. For visitors and new accounts, set
    `INVIDIOUS_DEFAULT_USER_PREFERENCES: '{quality: sabr}'`. An account you have
    already keeps its own choice.
-2. **DASH again** some minutes later, since the companion keeps trying for a token.
-   Or `medium` as the quality, with `Proxy videos` turned on.
+2. **DASH with another video**, or with this one after an hour: the companion keeps
+   YouTube's answer that long, unless you restart the container. Or `medium` as the
+   quality, with `Proxy videos` turned on.
 3. **A download** last: it needs the token in every case.
 
-If YouTube says `Sign in to confirm you're not a bot`, it refuses your address, and
-no setting here changes that. Upstream lists
-[what can help](https://docs.invidious.io/youtube-errors-explained/).
+If YouTube says `Sign in to confirm you're not a bot`, it refuses your address. A
+proxy with another address, in [`PROXY`](#settings), can help, or a new address from
+your provider. Neither is sure to:
+[upstream says what else to try](https://docs.invidious.io/youtube-errors-explained/).
 
 ## Coming from upstream's compose file
 
@@ -441,7 +467,8 @@ put the copy in its place and run `docker compose up -d`.
 4. In the compose file, delete the service `companion` and the volume
    `companioncache`, and put this in place of the service `invidious`. If you had
    settings for the companion, other than `SERVER_SECRET_KEY`, add them as
-   `environment`. Leave `invidious-db` as it is.
+   `environment`. Carry over what else you had added to `invidious`, such as
+   networks, labels, another port or limits on the log. Leave `invidious-db` as it is.
 
    ```yaml
      invidious:
@@ -477,7 +504,6 @@ put the copy in its place and run `docker compose up -d`.
   alone, and not Invidious' settings. That limit is Deno's, and there is no second
   one behind it. The companion can still reach the database's port, where it needs
   the password.
-- **No shell**, so `docker exec … sh` does not work.
 
 ## Upstream's known faults
 
@@ -487,8 +513,6 @@ put the copy in its place and run `docker compose up -d`.
   others until the companion is back. The image starts the companion again by
   itself, after a second at first, but it ends again each time that video is
   asked for. Seen at the companion's commit `2476628`, in upstream's image too.
-- **No token, no download**: see
-  [When a video does not play](#when-a-video-does-not-play).
 
 ## Base
 
@@ -504,13 +528,8 @@ scanner sees it.
 Invidious is built from a commit of its master branch, as upstream's own
 images are, with upstream's build command and the official release of
 [Crystal](https://crystal-lang.org), whose archive is held to its sha256.
-Three things in the build differ from upstream's. Upstream links every
-library into the program, and this image loads DHI's packages instead, which
-DHI patches and a scanner sees. The Crystal libraries are the versions
-upstream's `shard.lock` names, but this repository's `shard.lock` holds each
-to a commit, where upstream's names a tag that its owner can move. And two
-link flags are added, `-Wl,-z,relro,-z,now`, which make the table of the
-libraries' functions read-only once Invidious has started.
+Upstream links every library into the program. This image loads DHI's packages
+instead, which DHI patches and a scanner sees.
 The version is Invidious' own: the date and the short id of the commit.
 
 One patch goes on Invidious, `build/captcha.patch`. Upstream draws the
@@ -526,8 +545,7 @@ source, and runs it with [Deno](https://deno.com), upstream's own release at
 the version the companion's Dockerfile names, because YouTube refused the
 companion on another build of Deno. Deno's archive is held to the sha256
 published beside it, and each module of the companion to its hash in upstream's
-`deno.lock`. The lock leaves out about 30 files of types from esm.sh, which
-nothing runs.
+`deno.lock`.
 
 Two SBOMs in `/usr/local/share/divbast/`, in CycloneDX's format, name what a
 scanner does not find by itself, or finds only in part. CI scans both with the
@@ -540,10 +558,7 @@ image:
   A new fault in one of these is listed, and does not stop an update, because
   only upstream can move those packages.
 
-No SBOM here names the parts of Deno itself, which are V8 and the Rust
-libraries in it: Deno's release has no list of them. Nor three of Invidious'
-scripts, which upstream keeps without a version: `sse.js`,
-`silvermine-videojs-quality-selector` and `videojs-youtube-annotations`.
+No SBOM lists the parts of Deno itself, since its release has no list of them.
 
 ## The pipeline
 
