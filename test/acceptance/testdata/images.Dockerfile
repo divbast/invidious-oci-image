@@ -5,9 +5,4 @@
 # divbast's PostgreSQL. Nothing builds this file. The suite reads the image
 # from its FROM, and so does Renovate, which moves it as it moves the
 # Containerfile's. CI's lint verifies it before the suite runs it.
-#
-# The PostgreSQL image is not published yet, so this names the one that just
-# build makes in divbast/postgres-oci-image, and CI cannot run the suite.
-# Once it is published, name it here by tag and digest, as
-# ghcr.io/divbast/postgres:<version>@sha256:<digest>. Nothing else changes.
-FROM localhost/postgres:dev AS postgres
+FROM ghcr.io/divbast/postgres:19.0@sha256:02d7f3742f4858fcb3eebb92ef26bfaf32f43dd447910ba8dbd7b3ed89eed92b AS postgres
