@@ -15,7 +15,7 @@
 // when it holds none. It works out the settings of each program, starts
 // both, and starts either one again when it ends, after a wait that grows
 // from a second to a minute. Every RESTART_INTERVAL it restarts Invidious,
-// then the companion. Each program's state is in a file under /tmp, for
+// and not the companion. Each program's state is in a file under /tmp, for
 // health. A SIGTERM or SIGINT stops both. When Invidious is set to use
 // another companion, the image's own does not run.
 //
@@ -110,10 +110,8 @@ func serve() int {
 	if err != nil {
 		return fail(err)
 	}
-	names := make([]string, 0, len(children))
 	states := make(map[string]supervise.State, len(children))
 	for i := range children {
-		names = append(names, children[i].Name)
 		states[children[i].Name] = supervise.State{}
 	}
 	if err := supervise.WriteState(stateFile, states); err != nil {
@@ -129,7 +127,9 @@ func serve() int {
 			say(err)
 		}
 	})
-	go s.RestartEvery(ctx, interval, names...)
+	// Not the companion: it holds the token YouTube gave it in memory alone,
+	// and a new one can take many minutes
+	go s.RestartEvery(ctx, interval, run.Invidious)
 	return s.Run(ctx)
 }
 

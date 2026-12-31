@@ -402,25 +402,26 @@ socket_binding: { path: /tmp/invidious.sock, permissions: "777" }
 	harness.Equal(harness.NewChecks(t), "config.yml after the start", text, string(after))
 }
 
-// testPlanned has PID 1 restart both programs again and again. Each says in
-// the log when it serves, and PID 1 says nothing, as it would if one had
-// ended by itself.
+// testPlanned has PID 1 restart Invidious again and again, and never the
+// companion. Each says in the log when it serves, and PID 1 says nothing, as
+// it would if one had ended by itself.
 func (s *server) testPlanned(t *testing.T) {
 	t.Parallel()
 	c := startHealthy(t, s.engine, s.beside(volume(t, s.engine), map[string]string{
-		"INVIDIOUS_DATABASE_URL": s.database(t, "planned"), "RESTART_INTERVAL": "5s",
+		"INVIDIOUS_DATABASE_URL": s.database(t, "planned"), "RESTART_INTERVAL": "3s",
 	}))
-	var invidious, companion int
-	waitFor(t, c, func(ctx context.Context) error {
-		log, err := c.Logs(ctx)
-		const first, then = "Invidious is ready to lead at", "Server successfully started at"
-		invidious, companion = second(log, first), second(log, then)
-		if err == nil && (invidious < 0 || companion < 0) {
-			err = fmt.Errorf("one has not started twice: %q or %q is not in the log twice", first, then)
+	// By the third start, a second planned restart has come, so the first
+	// one is done with all that it restarts
+	const first, then = "Invidious is ready to lead at", "Server successfully started at"
+	var log string
+	waitFor(t, c, func(ctx context.Context) (err error) {
+		log, err = c.Logs(ctx)
+		if n := strings.Count(log, first); err == nil && n < 3 {
+			err = fmt.Errorf("Invidious has started %d times, not three: by %q in the log", n, first)
 		}
 		return err
 	})
-	harness.NewChecks(t).True("Invidious is replaced before the companion", invidious < companion, fmt.Sprintf("at %d and %d in the log", invidious, companion))
+	harness.Equal(harness.NewChecks(t), "how often the companion started", 1, strings.Count(log, then))
 	own, err := ownLines(t.Context(), c)
 	if err != nil {
 		t.Fatal(err)
@@ -429,15 +430,6 @@ func (s *server) testPlanned(t *testing.T) {
 	if err := healthy(t.Context(), c); err != nil {
 		t.Fatal(harness.WithLog(t.Context(), c, err))
 	}
-}
-
-// second is where text comes for the second time in log, or -1.
-func second(log, text string) int {
-	parts := strings.SplitN(log, text, 3)
-	if len(parts) < 3 {
-		return -1
-	}
-	return len(log) - len(parts[2])
 }
 
 // testMigrate runs Invidious' migrations, which make the tables of an empty

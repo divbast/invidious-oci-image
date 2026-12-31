@@ -303,9 +303,11 @@ image's own, so with host networking yours needs another port.
 - **When one of the two programs ends**, it is started again, after a second at
   first and up to a minute when it keeps ending. The other goes on. So Invidious
   may start before its database: it is tried again until the database answers.
-- **Every 24 hours** the image restarts Invidious, waits until it answers, then
-  restarts the companion, because upstream asks for a restart at least once a day.
-  A video that is playing may stop then. `RESTART_INTERVAL` sets another time.
+- **Every 24 hours** the image restarts Invidious, because upstream asks for a
+  restart of it at least once a day. A video that is playing may stop then.
+  `RESTART_INTERVAL` sets another time, and with `0` Invidious is started again
+  only when it ends. The companion has no planned restart: that would lose the
+  token it got from YouTube, and videos may fail until it has a new one.
 - **The health check asks both programs**, and prints one line for each that is
   down. **It does not see a database that goes away** while Invidious runs: the
   pages then show an error, and the container stays healthy.

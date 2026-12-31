@@ -41,9 +41,8 @@ const (
 	plannedWithin = 2 * time.Minute
 )
 
-// Children are the programs to run with s, in the order a planned restart
-// takes them: Invidious, then the image's own companion, unless Invidious
-// uses another. version is the date and the commit of the companion, and
+// Children are the programs to run with s: Invidious, then the image's own
+// companion, unless Invidious uses another. version is the date and the commit of the companion, and
 // hosts are those its modules come from, both as its build wrote them.
 //
 // The companion runs with the options upstream compiles it with, but for

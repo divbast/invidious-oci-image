@@ -83,7 +83,8 @@ type Settings struct {
 	// Companion is nil when Invidious is to use another companion, and the
 	// image's own does not run.
 	Invidious, Companion []string
-	// RestartInterval is the time between planned restarts, and 0 for none.
+	// RestartInterval is the time between planned restarts of Invidious,
+	// and 0 for none.
 	RestartInterval time.Duration
 	// Notes are lines for the log, on what an operator may not expect.
 	Notes []string
