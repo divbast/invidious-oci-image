@@ -36,7 +36,8 @@ const (
 	// under the HEALTHCHECK's timeout.
 	askWithin = 4 * time.Second
 	// plannedWithin is how long a planned restart may take, and count as
-	// healthy.
+	// healthy: from the stop until the new process starts. One that has
+	// started and does not answer yet is not healthy.
 	plannedWithin = 2 * time.Minute
 )
 
@@ -48,9 +49,9 @@ const (
 // The companion runs with the options upstream compiles it with, but for
 // the files. Upstream's may read every file, in a container of its own.
 // Here it may read its own folder and its cache, since the code YouTube has
-// it run could otherwise read Invidious' settings, in /config and under
-// /proc. And its cache is in /tmp, the one place to write to. The build
-// loads every module with these same options: change both together.
+// it run could otherwise read Invidious' settings in /config. And its cache
+// is in /tmp, the one place to write to. The build loads every module with
+// a copy of these options: change both together.
 func Children(s *settings.Settings, version []string, hosts string) []supervise.Child {
 	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
 	invidious := supervise.Child{

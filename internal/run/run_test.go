@@ -25,9 +25,10 @@ func children(s *settings.Settings) []supervise.Child {
 	return Children(s, []string{"2026.01.02", "abcdef0"}, "one.example:443,two.example:443")
 }
 
-// TestCompanionCommand holds the companion's command line to the one its
-// build loads every module with, and its files to those it needs: it runs
-// code that YouTube sends, as the user Invidious runs as.
+// TestCompanionCommand holds the companion's command line to the one here,
+// and its files to those it needs: it runs code that YouTube sends, as the
+// user Invidious runs as. The Containerfile loads every module with a copy
+// of these options, and nothing compares the two.
 func TestCompanionCommand(t *testing.T) {
 	t.Parallel()
 	got := children(both)[1].Argv

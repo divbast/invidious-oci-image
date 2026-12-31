@@ -154,7 +154,8 @@ func TestNoDatabase(t *testing.T) {
 }
 
 // TestAnotherCompanion has Invidious use a companion elsewhere: PID 1 says
-// that the image's own does not run, and health does not ask for it.
+// that the image's own does not run, and health does not ask for it. That
+// it is not started is run.Children's part, and has its test there.
 func TestAnotherCompanion(t *testing.T) {
 	t.Parallel()
 	e, image := underTest(t)
@@ -178,8 +179,9 @@ func TestRefusals(t *testing.T) {
 	harness.Refuses(t, e, onVolume(t, e, image, map[string]string{"PORT": secret}), 1, "a setting the image sets", "divbast-invidious: PORT cannot be set: ")
 }
 
-// TestMigrate has migrate run Invidious with the settings PID 1 gives it,
-// and end as Invidious does, which stops at once without its database.
+// TestMigrate has migrate start Invidious with the settings PID 1 gives it,
+// and end as Invidious does. Without a database Invidious stops before it
+// looks at its arguments, so this does not show that a migration runs.
 func TestMigrate(t *testing.T) {
 	t.Parallel()
 	e, image := underTest(t)

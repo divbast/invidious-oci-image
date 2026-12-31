@@ -34,7 +34,8 @@ and keeps both running:
   the companion. `RESTART_INTERVAL` sets another time, such as `12h`, and `0`
   turns this off.
 - The health check asks both programs, and prints one line for each that is
-  down. Podman does not read it from the image: pass
+  down. It does not ask the database: when that goes away while Invidious
+  runs, the container stays healthy. Podman does not read it from the image: pass
   `--health-cmd '["/usr/local/bin/divbast-invidious","health"]'`.
 - When Invidious' settings name another companion, the one in the image does
   not run.
@@ -47,13 +48,15 @@ The companion prints its settings when it starts, the key it shares with
 Invidious and any YouTube cookies included, as it does in upstream's image. So
 keep the container's log private.
 
-Three more commands, each as `divbast-invidious <command>`:
+`divbast-invidious` has three more commands:
 
 - `migrate` runs Invidious' database migrations, `invidious --migrate`, once.
-  Stop the running container first.
+  Stop the running container first. Then start one with the same network,
+  volume and settings, `--entrypoint /usr/local/bin/divbast-invidious`, and
+  `migrate` after the image's name.
 - `version` prints the image's version, and `version --pair` adds the
-  companion's commit.
-- `health` runs the health check.
+  companion's commit: `docker exec <container> divbast-invidious version`.
+- `health` runs the health check, in the same way.
 
 The companion may read its own folder and its cache, and no other file, since
 it runs code that comes from YouTube. Upstream's image lets it read every file.
