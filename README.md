@@ -256,8 +256,9 @@ read-only root.
 
 **The companion prints all its settings when it starts**, as it does in
 upstream's image. `YOUTUBE_SESSION_COOKIES`, `PROXY` and the key it shares with
-Invidious are among them, also when they are given as `_FILE`, so whoever can read the container's log can use your
-YouTube account and your proxy. Keep the log private, and never post it whole.
+Invidious are among them, also when they are given as `_FILE`, so whoever can
+read the container's log can use your YouTube account and your proxy. Keep the
+log private, and never post it whole.
 
 - **A variable and its `_FILE` form** cannot both be set.
 - **Invidious reads each value as YAML**, one from a file too. Keep to letters and
@@ -348,7 +349,8 @@ Write down what you run now, so that you can go back:
 docker compose exec invidious divbast-invidious version --pair
 ```
 
-Then update:
+The next command updates PostgreSQL too, within its major version, so read
+[its release notes](https://www.postgresql.org/docs/release/) first. Then update:
 
 ```bash
 docker compose pull && docker compose up -d
@@ -356,9 +358,6 @@ docker compose pull && docker compose up -d
 
 Nothing in the build can tell whether a video plays, since that needs YouTube. If
 an update breaks it, put what the first command printed in place of `latest`.
-
-This updates PostgreSQL too, within its major version, so read
-[its release notes](https://www.postgresql.org/docs/release/) first.
 
 **Only when Invidious' release notes ask for a migration**, back up the database
 and run this, which upstream calls beta:
@@ -525,9 +524,10 @@ exact build, with its sha256. `/var/lib/dpkg/status.d` lists each one, so a
 scanner sees it.
 
 Invidious is built from a commit of its master branch, as upstream's own
-images are, with upstream's build command and the official release of
-[Crystal](https://crystal-lang.org), whose archive is held to its sha256.
-Upstream links every library into the program. This image loads DHI's packages
+images are, with upstream's build command and two more link flags, which make the
+table of the libraries' functions read-only once Invidious has started. The
+compiler is the official release of [Crystal](https://crystal-lang.org), whose
+archive is held to its sha256. Upstream links every library into the program. This image loads DHI's packages
 instead, which DHI patches and a scanner sees.
 The version is Invidious' own: the date and the short id of the commit.
 

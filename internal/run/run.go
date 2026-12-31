@@ -42,8 +42,9 @@ const (
 )
 
 // Children are the programs to run with s: Invidious, then the image's own
-// companion, unless Invidious uses another. version is the date and the commit of the companion, and
-// hosts are those its modules come from, both as its build wrote them.
+// companion, unless Invidious uses another. version is the date and the commit
+// of the companion, and hosts are those its modules come from, both as its
+// build wrote them.
 //
 // The companion runs with the options upstream compiles it with, but for
 // the files. Upstream's may read every file, in a container of its own.
