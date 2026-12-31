@@ -261,6 +261,17 @@ It is Go, on divbast/ci's `harness`, in `test/acceptance`:
   YouTube. Whether a video plays is seen by hand
 - A test waits for an answer or a line in the log, never for a length of time
 
+## The README's commands
+
+No test runs them. After a change to one, or to what it needs, run it word for
+word, and never where the companion can reach YouTube, which it asks as soon as
+it starts. A container started with `--network none` that runs Docker or
+Podman inside does for the published ports too. `init/10-invidious.sql` there
+is the suite's `testdata/init/10-invidious.sql`: change both. The commit
+beside the fault under "Upstream's known faults" is where it was last seen, and
+nothing moves it: look whether the fault is still there, and take the entry out
+when it is gone.
+
 ## Where the shared parts live
 
 - **divbast/ci**, checked out by `just setup` into `.ci/` at the one commit
