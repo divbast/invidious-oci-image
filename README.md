@@ -9,9 +9,8 @@ the videos, in one image that runs at zero Linux capabilities, with no new
 privileges, on a read-only root filesystem as a non-root user, with no shell
 in it.
 
-**The image is not finished, and is not published.** It holds both programs,
-but its command, `divbast-invidious`, does not start them yet: it only prints
-the version.
+**The image is not finished, and is not published.** It starts both programs,
+but it is not yet tested with a database.
 
 ## Container Features
 
@@ -22,6 +21,42 @@ the version.
 | Volume | `/config`, which holds `config.yml` |
 | Shell in image | none |
 | Package manager | none |
+
+## How it runs
+
+The image's command, `divbast-invidious`, starts Invidious and the companion,
+and keeps both running:
+
+- When one of them ends, it is started again, after a second at first and up
+  to a minute when it keeps ending. The other goes on meanwhile. So Invidious
+  may start before its database: it is tried again until the database answers.
+- Every 24 hours it restarts Invidious, waits until it answers, then restarts
+  the companion. `RESTART_INTERVAL` sets another time, such as `12h`, and `0`
+  turns this off.
+- The health check asks both programs, and prints one line for each that is
+  down. Podman does not read it from the image: pass
+  `--health-cmd '["/usr/local/bin/divbast-invidious","health"]'`.
+- When Invidious' settings name another companion, the one in the image does
+  not run.
+
+A volume must be mounted at `/config`, and uid 65532 must be able to write to
+it. On the first start the image writes a `config.yml` there, with a random
+`hmac_key`; one that is there already is never changed.
+
+The companion prints its settings when it starts, the key it shares with
+Invidious and any YouTube cookies included, as it does in upstream's image. So
+keep the container's log private.
+
+Three more commands, each as `divbast-invidious <command>`:
+
+- `migrate` runs Invidious' database migrations, `invidious --migrate`, once.
+  Stop the running container first.
+- `version` prints the image's version, and `version --pair` adds the
+  companion's commit.
+- `health` runs the health check.
+
+The companion may read its own folder and its cache, and no other file, since
+it runs code that comes from YouTube. Upstream's image lets it read every file.
 
 ## Base
 

@@ -466,13 +466,21 @@ print(f"{call[1]} draws the captcha's {len(numbers)} numbers")
 EOF
 
 # divbast-invidious, the image's own command, from this repository's Go
-# code, static, on the standard library alone. The acceptance suite is the
-# test module's, which the build never reads.
+# code, static. The root module takes one package from divbast/ci,
+# supervise: go.mod replaces divbast/ci with .ci, so the build needs ci's
+# go.mod and that package there, and nothing else of ci. The acceptance
+# suite is the test module's, which the build never reads.
 FROM dhi.io/golang:1.27.5-debian13-dev@sha256:6d6c36cd73b3d39f751174fc4bb75884085d6c69ab8d2f07be4ec571baa4c3eb AS launcher
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /src
 COPY go.mod ./
+# divbast-ci is the named build context ci's builds pass, which hadolint cannot know
+# hadolint ignore=DL3022
+COPY --from=divbast-ci go.mod .ci/go.mod
+# hadolint ignore=DL3022
+COPY --from=divbast-ci supervise/ .ci/supervise/
 COPY cmd/divbast-invidious/ cmd/divbast-invidious/
+COPY internal/ internal/
 RUN --network=none CGO_ENABLED=0 GOFLAGS=-mod=readonly GOTOOLCHAIN=local \
     go build -trimpath -ldflags="-s -w" -o /out/divbast-invidious ./cmd/divbast-invidious
 
@@ -487,10 +495,11 @@ COPY --from=libcheck --chown=65532:65532 /volumes/ /
 
 # The licences of what the image ships beyond its base, by SPDX id. This
 # repository's, Invidious' and its companion's own is AGPL-3.0-only. The rest
-# are those of the Go standard library (BSD-3-Clause); of what is linked into
-# Invidious, which is the Crystal libraries of its shard.lock, as each one's
-# LICENSE gives it, Crystal's standard library (Apache-2.0) and its garbage
-# collector (Boehm-GC); of the scripts, styles and fonts under assets/, as
+# are those of the Go standard library (BSD-3-Clause) and of divbast/ci's
+# supervise (BSD-2-Clause); of what is linked into Invidious, which is the
+# Crystal libraries of its shard.lock, as each one's LICENSE gives it,
+# Crystal's standard library (Apache-2.0) and its garbage collector
+# (Boehm-GC); of the scripts, styles and fonts under assets/, as
 # their headers and Invidious' own licences page give them; of the packages
 # the companion loads, as each one declares it; of Deno (MIT), of V8 in it
 # (BSD-3-Clause) and of the crates linked into it, as cargo tree lists them
@@ -518,5 +527,11 @@ LABEL org.opencontainers.image.source="https://github.com/divbast/invidious-oci-
     io.github.divbast.scan.sboms.advisory="/usr/local/share/divbast/companion.cdx.json"
 
 EXPOSE 3000
+# Exec form: the shell form would need /bin/sh, which the image does not
+# have. health gives each of the two programs 4 s to answer, one after the
+# other, under the 10 s timeout. Podman reads no HEALTHCHECK from an image
+# published as an OCI index: its users pass the same array as --health-cmd.
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD ["/usr/local/bin/divbast-invidious", "health"]
 USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/divbast-invidious", "serve"]

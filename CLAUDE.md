@@ -8,12 +8,10 @@ YouTube, and its
 [companion](https://github.com/iv-org/invidious-companion), in a container
 image that runs at zero Linux capabilities, with no new privileges, on a
 read-only root filesystem as uid 65532, with no shell. The image will be
-`ghcr.io/divbast/invidious`; nothing is published yet. It holds both
-programs, but nothing starts them yet. Its command,
-`divbast-invidious`, prints the version and does nothing else yet: it has no
-`serve`, which the `ENTRYPOINT` names, and no `health`, so the image has no
-`HEALTHCHECK`. The acceptance suite tests `version` alone, and does not run
-divbast/ci's contract suite, which needs a server.
+`ghcr.io/divbast/invidious`; nothing is published yet. Its command,
+`divbast-invidious`, is PID 1, which starts both programs, and the
+`HEALTHCHECK`. The acceptance suite has no database yet, so it does not see
+Invidious serve, and does not run divbast/ci's contract suite.
 
 The organisation's settings, rulesets and Renovate wiring live in
 `divbast/infra`.
@@ -117,7 +115,7 @@ attestation of the carrier. A step that needs no network has none:
   when upstream's Dockerfile runs another task, or a second one. The rest of
   that line, the permissions above all, must be `KNOWN` in the Containerfile,
   or the build fails: compare the two, change the load step and
-  `divbast-invidious` where the companion needs it, then `KNOWN`.
+  `internal/run` where the companion needs it, then `KNOWN`.
   `deno install --frozen` fetches the modules into `/app/companion/.deno`,
   each held to `deno.lock`, but for some `.d.ts` files of esm.sh, which the
   lock leaves out and nothing runs. git then says whether a file differs from
@@ -125,8 +123,8 @@ attestation of the carrier. A step that needs no network has none:
   writes three files into `/app/companion`:
   - `VERSION`: the date on one line, and the short commit on the next
   - `HOSTS`: one line, the value of Deno's `--allow-import`
-  - `SETTINGS`: each variable `config.ts` reads, one a line, which PID 1 is to
-    pass on, and no other. A use of the environment there that is not
+  - `SETTINGS`: each variable `config.ts` reads, one a line, which PID 1
+    passes on, and no other. A use of the environment there that is not
     `Deno.env.get` with a plain name fails the build, and so does an import
     of another file of the companion
 - **`sbom`** runs `build/sbom.py`, after its test, and writes two SBOMs, both
@@ -159,7 +157,8 @@ attestation of the carrier. A step that needs no network has none:
   runtime's loader, and fails on a library that is missing and on a setuid
   or setgid file. Then it draws the captcha's numbers in that tree, with the
   arguments in the patched source. The image takes the tree from here alone
-- **`launcher`** builds `divbast-invidious`, static, from `cmd/`
+- **`launcher`** builds `divbast-invidious`, static, from `cmd/`, `internal/`
+  and divbast/ci's package `supervise`
 
 ### The one patch
 
@@ -176,11 +175,40 @@ Invidious is reported to upstream, and fixed there.
   drawn without the texts. The SVG asks for Arial, and resvg falls back
   to its serif family, which `--serif-family` makes Open Sans
 
+## What PID 1 does
+
+`divbast-invidious serve` refuses to start unless a volume it can write to is
+mounted at `/config`. It writes a starting `config.yml` where there is none,
+works out the settings, and hands both programs to divbast/ci's `supervise`,
+which starts them, starts one again that ends, restarts both every
+`RESTART_INTERVAL`, and stops them. `internal/run` says how each program runs,
+and what makes it healthy. What `supervise` does is tested there, not here.
+
+- **A program that ends does not end the container.** Without its database
+  Invidious exits at once and is started again, after 1 second at first and
+  up to a minute, while the companion goes on. `health` fails meanwhile, and
+  names it
+- **The companion's options are upstream's**, those of its compile task, but
+  for the files it may read and write: its own folder and `/tmp/youtubei.js`.
+  It runs code that YouTube sends, as the user Invidious runs as, so it must
+  never be able to read `/config`, `/proc` or `/app/invidious`. The
+  Containerfile's load step uses the same options: change both together
+- **What it sends to YouTube must stay what upstream's image sends.** After a
+  change to its options or its environment, compare the two against a server
+  that stands in for YouTube, in containers with no network
+- **PID 1's own lines hold no secret**, and neither does a command line. The
+  companion prints its whole configuration when it starts, its key and
+  cookies included, as upstream's does
+- `/tmp/divbast-invidious/state.json` holds the state of each program that
+  runs. `health` reads it, so it knows when the image's companion does not
+- `migrate` runs `invidious --migrate` with the settings `serve` would give
+  it. `version --pair` adds the companion's commit to the version, for the
+  image's second tag
+
 ## The settings
 
 `internal/settings` turns the container's environment and Invidious' config
-file into one environment for each program. `serve` is to call it, and does
-not exist yet.
+file into one environment for each program, and nothing else reaches them.
 
 - **Neither program gets the other's settings.** The companion runs code that
   YouTube sends, so it gets the names in `SETTINGS`, the time zone, the proxy
@@ -240,7 +268,8 @@ not exist yet.
   not among them: Invidious is built in the image, with the one the
   Containerfile pins
 - **Two Go modules.** The root module is the image's own code and
-  `build/`'s tests, on the standard library alone.
+  `build/`'s tests, on the standard library and divbast/ci's `supervise`,
+  which `go.mod` takes from `.ci`.
   `cmd/divbast-ci-checkout` **never imports divbast/ci**: Renovate, whose
   clone has no `.ci`, runs it to get one. It is a byte-for-byte copy of
   ci's, which `just lint` checks. `test/` is a module of its own, the
