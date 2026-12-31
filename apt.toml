@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# The Debian packages the Containerfile's build stages install or download
+# from Docker Hardened Images' own repository, each the root of a stage, as
+# name=version. divbast/ci's divbast-apt-lock resolves every stage, for
+# amd64 and arm64, into apt.lock.json, each package at its exact build and
+# with its .deb's sha256, and each stage installs or downloads exactly
+# that list with ci's apt-locked. After any change here, run
+# `go -C .ci run ./cmd/divbast-apt-lock -C ..` with DHI_USERNAME and
+# DHI_TOKEN set; `just lint` fails until the lock is apt.toml's. Renovate
+# moves the roots, the images and the index date, and regenerates the lock
+# in the same pull request. Each image must be the one the Containerfile
+# names for it.
+
+[index]
+url = "https://dhi.io/deb/debian/main"
+suite = "trixie"
+date = "20261230000000"
+
+# What builds Invidious: a C compiler, which Crystal links with, git, which
+# fetches the source and tells the build its version, and the headers of
+# the libraries Crystal's code links. There is no libgc-dev: Crystal's
+# archive brings its own garbage collector.
+[[stage]]
+name = "toolchain"
+image = "dhi.io/python:3.15.3-debian13-dev@sha256:ce53f8fe77aff375d3ca8559a83d6adbba4ff29b5f9d9e7835a2cb52ab49816d"
+kind = "install"
+packages = [
+  "curl=8.14.1-2+deb13u7+dhi8",
+  "gcc=4:14.2.0-1+deb13u0+dhi0",
+  "git=1:2.47.3-0+deb13u1+dhi4",
+  "gzip=1.13-1+deb13u1+dhi2",
+  "liblzma-dev=5.8.1-1+deb13u2+dhi0",
+  "libpcre2-dev=10.46-1~deb13u3+dhi0",
+  "libsqlite3-dev=3.46.1-7+deb13u2+dhi12",
+  "libssl-dev=3.5.10-1~deb13u1+dhi2",
+  "libxml2-dev=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi6",
+  "libyaml-dev=0.2.5-2+deb13u0+dhi3",
+  "pkgconf=1.8.1-4+deb13u0+dhi1",
+  "zlib1g-dev=1:1.3.dfsg+really1.3.1-1+deb13u1+dhi0",
+]
+
+# The libraries Invidious loads, with whatever they need that the runtime
+# does not hold, and Open Sans, the font of the captcha's numbers. The
+# closure stage unpacks them over the runtime, the status_image, and the
+# prune stage then drops what no program in the image loads. The runtime's
+# own packages name three that DHI's static image leaves out: debconf, which
+# asks questions when a package is installed, openssl, the command, and
+# gcc-14-base, which holds documentation. The image needs none of them, so
+# each such relation is allowed to be unmet, and no other.
+[[stage]]
+name = "closure"
+image = "dhi.io/python:3.15.3-debian13-dev@sha256:ce53f8fe77aff375d3ca8559a83d6adbba4ff29b5f9d9e7835a2cb52ab49816d"
+kind = "download"
+status_image = "dhi.io/static:20250419-glibc-debian13@sha256:d0c4f2aa83bcc606bbad05545c3733ae4f78ce3fada63222df6ccecf08c4fb55"
+allow_unmet = ["ca-certificates:debconf", "ca-certificates:openssl", "libgcc-s1:gcc-14-base"]
+packages = [
+  "fonts-open-sans=1.11-2+deb13u0+dhi0",
+  "libpcre2-8-0=10.46-1~deb13u3+dhi0",
+  "libsqlite3-0=3.46.1-7+deb13u2+dhi12",
+  "libssl3t64=3.5.10-1~deb13u1+dhi2",
+  "libxml2=2.12.7+dfsg+really2.9.14-2.1+deb13u3+dhi6",
+  "libyaml-0-2=0.2.5-2+deb13u0+dhi3",
+  "zlib1g=1:1.3.dfsg+really1.3.1-1+deb13u1+dhi0",
+]

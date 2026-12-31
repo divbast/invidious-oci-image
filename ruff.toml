@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# ruff, for the build's own Python in build/: every rule, as golangci.yml
+# holds the Go code, but for the few that contradict another or ruff
+# format. Each ignore says why. target-version is the Containerfile's DHI
+# Python, which runs it.
+target-version = "py315"
+line-length = 120
+
+[lint]
+select = ["ALL"]
+ignore = [
+    # ruff format adds and removes trailing commas itself, and ruff's own
+    # documentation lists these two as conflicting with it
+    "COM812",
+    "ISC001",
+    # pydocstyle's two choices of each pair: D211 (no blank line before a
+    # class's docstring) and D212 (the summary on the first line) are kept
+    "D203",
+    "D213",
+]
+
+[lint.per-file-ignores]
+# The Containerfile's sbom stage runs each file by its path. They are no
+# package, so there is no __init__.py
+"build/*.py" = ["INP001"]
+# The test is on the standard library's unittest, since the image that runs
+# it has no pytest, whose style PT009 and PT027 ask for
+"build/sbom_test.py" = ["INP001", "PT009", "PT027"]
+
+[lint.flake8-copyright]
+# Every file's notice is its REUSE header
+notice-rgx = "SPDX-FileCopyrightText: \\d{4}"

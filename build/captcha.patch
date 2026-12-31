@@ -1,0 +1,27 @@
+SPDX-License-Identifier: AGPL-3.0-only
+SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+Draw the captcha with resvg, started directly.
+
+Upstream starts rsvg-convert through a shell, and this image has no shell.
+resvg reads the same SVG on stdin and writes the PNG to stdout. The SVG
+asks for Arial, which is not here. resvg then takes its serif family, so
+that is named: without it the clock is drawn with no numbers. stderr goes
+to the container's log, where resvg says what it could not draw; Crystal
+would otherwise hold it in a pipe nobody reads.
+
+diff --git a/src/invidious/user/captcha.cr b/src/invidious/user/captcha.cr
+index 8a6bb89..61b12ab 100644
+--- a/src/invidious/user/captcha.cr
++++ b/src/invidious/user/captcha.cr
+@@ -44,8 +44,8 @@ struct Invidious::User
+         END_SVG
+ 
+       image = "data:image/png;base64,"
+-      image += Process.run(%(rsvg-convert -w 400 -h 400 -b none -f png), shell: true,
+-        input: IO::Memory.new(clock_svg), output: Process::Redirect::Pipe
++      image += Process.run("/usr/local/bin/resvg", ["--skip-system-fonts", "--use-font-file", "/usr/share/fonts/truetype/open-sans/OpenSans-Regular.ttf", "--serif-family", "Open Sans", "--resources-dir", "/tmp", "-w", "400", "-h", "400", "-", "-c"],
++        input: IO::Memory.new(clock_svg), output: Process::Redirect::Pipe, error: Process::Redirect::Inherit
+       ) do |proc|
+         Base64.strict_encode(proc.output.gets_to_end)
+       end

@@ -1,0 +1,104 @@
+---
+channel_threads: 1
+channel_refresh_interval: 30
+feed_threads: 1
+output: STDOUT
+log_level: info
+colorize_logs: false
+database_url: postgres://invidious:throwaway@postgres:5432/invidious
+full_refresh: false
+hmac_key: NotASecretNotASecretNotASecret00
+alternative_domains: []
+use_pubsub_feeds: false
+popular_enabled: true
+captcha_enabled: false
+login_enabled: true
+registration_enabled: true
+statistics_enabled: false
+admins:
+- admin
+default_user_preferences:
+  annotations: false
+  annotations_subscribed: false
+  preload: true
+  autoplay: false
+  captions:
+  - ""
+  - ""
+  - ""
+  comments:
+  - youtube
+  - ""
+  continue: false
+  continue_autoplay: true
+  dark_mode: ""
+  latest_only: false
+  listen: false
+  local: false
+  locale: en-US
+  watch_history: true
+  max_results: 40
+  notifications_only: false
+  player_style: invidious
+  quality: dash
+  quality_dash: auto
+  quality_sabr: vp9
+  quality_sabr_resolution: auto
+  default_home: Popular
+  feed_menu:
+  - Popular
+  automatic_instance_redirect: false
+  region: US
+  related_videos: true
+  sort: published
+  speed: 1.0
+  thin_mode: false
+  unseen_only: false
+  video_loop: false
+  extend_desc: false
+  volume: 100
+  vr_mode: true
+  show_nick: true
+  save_player_pos: false
+  search_privacy: false
+dmca_content: []
+check_tables: true
+cache_annotations: false
+footer: 'A line of text long enough to be written on two lines, where the second says
+  invidious_companion: [another] # and more'
+hsts: true
+disable_proxy: false
+enable_user_notifications: true
+force_resolve:
+port: 3000
+host_binding: 0.0.0.0
+pool_size: 100
+use_innertube_for_captions: false
+invidious_companion:
+- private_url: http://127.0.0.1:8282/companion
+  public_url: /companion
+  builtin_proxy: true
+invidious_companion_key: TheKeyOfTheSave1
+cookies: ""
+playlist_length_limit: 500
+disable_abusable_api: false
+videojs:
+  goal_buffer_length: 30
+  max_goal_buffer_length: 60
+jobs:
+  clear_expired_items:
+    enable: true
+  instance_list_refresh:
+    enable: true
+  notification:
+    enable: true
+  pull_popular_videos:
+    enable: true
+  refresh_channels:
+    enable: true
+  refresh_feeds:
+    enable: true
+  statistics_refresh:
+    enable: true
+  subscribe_to_feeds:
+    enable: true

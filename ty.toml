@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Aryan Ameri <github@aryan.ameri.coffee>
+
+# ty, for the build's own Python in build/, checked against the Python that
+# runs it, the Containerfile's DHI Python, with every warning an error.
+[environment]
+python-version = "3.15"
+extra-paths = ["build"]
+
+[terminal]
+error-on-warning = true
