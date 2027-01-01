@@ -322,7 +322,7 @@ RUN apt-locked download closure /tmp/debs; \
 # resvg, which draws the captcha: divbast/native-tools' carrier image, which
 # holds the program and the licences of what it is built from. It loads
 # nothing but the runtime's glibc and libgcc.
-FROM ghcr.io/divbast/resvg:latest@sha256:7082ed0dbdf5f0151b546c05bd8bf2ca47ec47de6c374b7419b7f8bdc6857f92 AS resvg
+FROM ghcr.io/divbast/resvg:latest@sha256:2e8ca747cc2e282d120ff40b6a621e6fa012bdcbccdee5495b4e5580a24beba8 AS resvg
 
 # The two SBOMs that the labels below name and ci's scan reads, since a
 # scanner sees little of this by itself: the companion's packages in one, and
