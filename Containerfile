@@ -29,7 +29,7 @@ FROM dhi.io/static:20250419-glibc-debian13@sha256:d0c4f2aa83bcc606bbad05545c3733
 # build. They are apt.toml's toolchain stage, installed by ci's apt-locked
 # at exactly the builds and sha256s apt.lock.json locks for the
 # architecture.
-FROM dhi.io/python:3.15.3-debian13-dev@sha256:7de97033c82e206e3fade055150ca6b081d12efe21f2725bdbd7918c76611944 AS toolchain
+FROM dhi.io/python:3.15.3-debian13-dev@sha256:255ca2822ef35c0d06719b5ea18e6c9d18801eb540a6630886c58eccd5ebb42f AS toolchain
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 ARG TARGETARCH
 # divbast-ci is the named build context ci's builds pass, which hadolint cannot know
@@ -439,7 +439,7 @@ EOF
 # supervise: go.mod replaces divbast/ci with .ci, so the build needs ci's
 # go.mod and that package there, and nothing else of ci. The acceptance
 # suite is the test module's, which the build never reads.
-FROM dhi.io/golang:1.27.5-debian13-dev@sha256:0086fc9b82bbd5bc909684fbda23dbdbd7240afbd31ad81a64f6ed8d325968ed AS launcher
+FROM dhi.io/golang:1.27.5-debian13-dev@sha256:fd55930bc912d95b622025d9b92fd194423fd4dcd41fe19c76cf23d1b8510313 AS launcher
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 WORKDIR /src
 COPY go.mod ./
